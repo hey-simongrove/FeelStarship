@@ -1,0 +1,22 @@
+[Unit]
+Description=Fetch approved FeelStarship HTML
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+StateDirectory=feelstarship
+StateDirectoryMode=0755
+ExecStart=/usr/bin/python3 -I /usr/local/lib/feelstarship/pull.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=96M
+TimeoutStartSec=90

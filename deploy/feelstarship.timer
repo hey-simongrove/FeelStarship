@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for approved FeelStarship releases every two minutes
+
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=120
+AccuracySec=5
+Unit=feelstarship.service
+
+[Install]
+WantedBy=timers.target
