@@ -20,11 +20,13 @@ class PressureHistory {
     this.write=this.size=this.distance=this.water=0
   }
   push(t:number,mission:Mission) {
-    const {body:p,thrust,water}=mission
+    const upper=mission.vehicle.id==='V4'&&mission.upperAscent
+    const p=upper?mission.upper:mission.body
+    const thrust=upper?mission.upperThrust:mission.thrust
     const i=this.write*6
     const d=this.data
     d[i]=t; d[i+1]=p.x; d[i+2]=p.y; d[i+3]=p.z
-    d[i+4]=clamp(thrust/80.8); d[i+5]=water?1:0
+    d[i+4]=clamp(thrust/mission.vehicle.thrustMN); d[i+5]=mission.water?1:0
     this.write=(this.write+1)&PressureHistory.mask
     this.size=Math.min(PressureHistory.mask+1,this.size+1)
   }
@@ -112,6 +114,7 @@ class Mixer {
   private lift:GainNode
   private interior:GainNode
   private exhaust:GainNode
+  private rumble:OscillatorNode
   private lowpass:BiquadFilterNode
   private crack:GainNode
   private water:GainNode
@@ -140,6 +143,7 @@ class Mixer {
       osc.frequency.value=freq
       osc.connect(gain(ctx,dest,level))
       osc.start()
+      return osc
     }
     const noise=(buffer:AudioBuffer,kind:BiquadFilterType,hz:number,q:number,rate:number)=>{
       const out=gain(ctx,this.bus),band=filter(ctx,kind,hz,q)
@@ -173,7 +177,7 @@ class Mixer {
     const jet=filter(ctx,'bandpass',287,.78)
     loop(this.bank.pink,jet,1.34)
     jet.connect(gain(ctx,this.exhaust,.78))
-    constant(32,this.exhaust,.146)
+    this.rumble=constant(32,this.exhaust,.146)
     constant(48,this.exhaust,.115)
     this.crack=noise(this.bank.crackle,'bandpass',1820,.71,1)
   }
@@ -221,7 +225,7 @@ class Mixer {
     source.playbackRate.value=.9+Math.random()*.2
     this.pulse(source,level,length,delay,attack,filter(this.ctx,'bandpass',hz,q))
   }
-  update(t:number,height:number,indoors:boolean,ship:boolean,lift:boolean,power:number,distance:number,deluge:number,vent:number) {
+  update(t:number,height:number,indoors:boolean,ship:boolean,lift:boolean,power:number,distance:number,deluge:number,vent:number,block4:boolean) {
     const now=this.ctx.currentTime
     const target=(param:AudioParam,value:number,rate=.1)=>param.setTargetAtTime(value,now,rate)
     const air=clamp((height-50)/100)
@@ -235,6 +239,7 @@ class Mixer {
     target(this.lift.gain,lift?.069:0,.085)
     target(this.water.gain,deluge*(indoors?.24:.45),.08)
     target(this.vapor.gain,vent*(indoors?.026:.076),.16)
+    this.rumble.frequency.value=block4?30:32
     target(this.lowpass.frequency,(180+420/(1+distance/192))*(indoors?.79:1))
     const flicker=.89+.064*Math.sin(t*19)+.045*Math.sin(t*33)
     target(this.exhaust.gain,power*.91*flicker,power>.01?.028:.19)
@@ -389,10 +394,11 @@ export class Soundscape {
     }
     this.previousPressure=raw
     const spray=this.history.water/Math.sqrt(1+(pad/172)**2)
-    const farm=Math.hypot(listener.x+115,listener.z+45,listener.y-9)
+    const block4=mission.vehicle.id==='V4'
+    const farm=Math.hypot(listener.x+(block4?125:115),listener.z+(block4?48:45),listener.y-9)
     const vents=(mission.mode==='count'||(mission.mode==='caught'&&mission.caughtTime<8))?1:.25
     const vapor=Math.max(1/(1+farm/23),vents/(1+pad/59))
-    m?.update(time,listener.y,indoors,inShip,liftMoving,power,distance,spray,vapor)
+    m?.update(time,listener.y,indoors,inShip,liftMoving,power,distance,spray,vapor,block4)
     const impact=clamp(power*.87+this.shock*.82+spray*.023)
     this.shake+=(impact-this.shake)*(1-Math.exp(-Math.max(0,dt)*(impact>this.shake?45:8)))
     return this.shake

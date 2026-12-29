@@ -78,7 +78,7 @@ export function surroundings(scene: Scene, renderer:WebGLRenderer, textures:Reco
   scene.add(workLight)
   sun.castShadow=true
   const coarse=matchMedia('(pointer:coarse)').matches
-  sun.shadow.mapSize.setScalar(coarse?2048:3072)
+  sun.shadow.mapSize.setScalar(coarse?2048:2560)
   sun.shadow.camera.near=5
   sun.shadow.camera.far=685
   scene.add(ambient,sun,sun.target)

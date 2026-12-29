@@ -3,18 +3,21 @@ import {
   ShaderMaterial, Sphere, Texture, Vector3,
 } from 'three'
 import { conePath } from './plume'
-import { hullRadius, lathe } from './shipParts'
+import { createHull, lathe } from './shipParts'
+import { V3, type Vehicle } from './vehicle'
 import type { Mission } from './flight'
 
 // Two thin emitting layers hug the ogive, with a third for separated flow
 // on the lee side. The downstream volume follows the air in ship space.
-export function createPlasma(ship:Group,fields:Texture){
+export function createPlasma(ship:Group,fields:Texture,vehicle:Vehicle=V3){
+  const {base,hullRadius}=createHull(vehicle)
+  const v4=vehicle.id==='V4'
   const wind={value:new Vector3()},heat={value:0},clock={value:0}
   const uniforms={wind,heat,clock,fields:{value:fields}}
   const profile:[number,number][]=[[6.3,-10],[5.1,-3]]
-  for(let y=0;y<36;y+=2)profile.push([4.5,y])
+  for(let y=0;y<Math.floor(base);y+=2)profile.push([4.5,y])
   for(let i=0;i<=40;i++){
-    const y=52.1-15.6*(1-i/40)**2
+    const y=vehicle.shipHeight-(vehicle.shipHeight-base)*(1-i/40)**2
     profile.push([hullRadius(y),y])
   }
   const common=`
@@ -33,7 +36,7 @@ export function createPlasma(ship:Group,fields:Texture){
         incidence=dot(normal,wind);
         float wake=max(0.,-position.y);
         float outer=step(1.5,layer);
-        float lee=(1.-smoothstep(-.32,.18,incidence))*(1.-smoothstep(17.,50.,position.y));
+        float lee=(1.-smoothstep(-.32,.18,incidence))*(1.-smoothstep(${v4?'22.,68.':'17.,50.'},position.y));
         float roll=texture2D(fields,vec2(uv.x*2.,position.y*.011+clock*.44)).r;
         vec3 p=position+normal*(.17+.13*heat+layer*(.19+.16*heat)+outer*lee*(.56+1.72*roll));
         p.xz-=wind.xz*wake*.65;
@@ -46,7 +49,7 @@ export function createPlasma(ship:Group,fields:Texture){
       varying float incidence,rim,layer;
       void main(){
         float y=surface.y;
-        float nose=smoothstep(36.,52.,y);
+        float nose=smoothstep(${v4?'54.,70.':'36.,52.'},y);
         float front=smoothstep(-.16,.38,incidence);
         float tangent=pow(max(0.,rim),2.8);
         // Use integer repeats around the circumference to avoid a seam on
@@ -70,7 +73,7 @@ export function createPlasma(ship:Group,fields:Texture){
         energy*=mix(1.,.08+.20*tangent,min(1.,layer))*smoothstep(-9.,4.,y);
         if(layer>1.5){
           // Detached tongues of gas stream past the leeward flap edges.
-          float stream=smoothstep(-.16,.51,eddy)*smoothstep(-9.,6.,y)*(1.-smoothstep(28.,49.,y));
+          float stream=smoothstep(-.16,.51,eddy)*smoothstep(-9.,6.,y)*(1.-smoothstep(${v4?'43.,67.':'28.,49.'},y));
           energy=stream*(.11+.19*streak)*(1.-front)*(1.-.84*tangent);
           gas=mix(vec3(.89,.021,.57),vec3(1.45,.067,.056),smoothstep(3.,32.,y));
         }
@@ -80,7 +83,7 @@ export function createPlasma(ship:Group,fields:Texture){
       }`,
   }),3)
   sheath.name='Starship · windward plasma and bow shock'
-  sheath.boundingSphere=new Sphere(new Vector3(0,21,0),36)
+  sheath.boundingSphere=new Sphere(new Vector3(0,vehicle.shipHeight/2-5,0),vehicle.shipHeight/2+10)
   const volume=common+`
     varying vec3 entrance,ray;
     varying vec4 shape;

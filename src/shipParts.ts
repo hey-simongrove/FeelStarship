@@ -3,6 +3,7 @@ import {
   InstancedMesh, LatheGeometry, Material, Matrix3, Matrix4, Mesh, Quaternion, SphereGeometry,
   TorusGeometry, Vector2, Vector3,
 } from 'three'
+import { V3, type Vehicle } from './vehicle'
 
 export const PI = Math.PI
 export const TAU = PI * 2
@@ -109,72 +110,82 @@ export function instances(root: Group, g: BufferGeometry, material: Material, fr
   return mount(root, part, name)
 }
 
-// Tangent ogive with a spherical 0.65 m crown. The two arcs have a common
-// tangent and meet at y=51.764 m, so there is no crease in the reflections.
-const crown = .65, radius = 4.5, length = 15.6
-const arc = (radius ** 2 + (length - crown) ** 2 - crown ** 2) / (2 * (radius - crown))
-const transition = 36.5 + (length - crown) * arc / (arc - crown)
-export function hullRadius(y: number) {
-  if (y <= 36.5) return radius
-  if (y > transition) return Math.sqrt(Math.max(0, crown ** 2 - (y - 51.45) ** 2))
-  return radius - arc + Math.sqrt(arc ** 2 - (y - 36.5) ** 2)
-}
+// Both the pressure shell and outer skin use the same meridians. The
+// spherical crown and circular ogive meet tangentially on either vehicle.
+export type Hull = ReturnType<typeof createHull>
+export function createHull(vehicle: Vehicle = V3) {
+  const v4 = vehicle.id === 'V4'
+  const crown = .65, radius = 4.5, length = v4 ? 16 : 15.6
+  const base = vehicle.shipHeight - length, center = vehicle.shipHeight - crown
+  const arc = (radius ** 2 + (length - crown) ** 2 - crown ** 2) / (2 * (radius - crown))
+  const transition = base + (length - crown) * arc / (arc - crown)
+  const columns = 128
+  const sill = v4 ? 58 : 39.03, lintel = v4 ? 63.5 : 41.62, windowArc = 20*TAU/columns
+  // The V4 windward heat shield is continuous across the observation deck.
+  const windows = v4 ? [PI] : [0, PI]
+  const deck = [0, 1, 2].map(i => vehicle.deckY - 20 - vehicle.boosterHeight + i * vehicle.deckSpacing)
+  const doorR = v4 ? 1.1 : 1.18
+  const doorY = vehicle.bridgeY - 20 - vehicle.boosterHeight + doorR - .05
 
-// Match the viewport edges to meridians of the tank and ogive. Each pane
-// band and its two flanking steel panels share the same boundary vertices.
-const columns=128
-export const sill = 39.03, lintel = 41.62, windowArc = 20*TAU/columns
-export const doorY = 32.83, doorR = 1.18
-
-export function ogive(y1: number, y2: number, offset = 0, n = 32, start = 0, angle = TAU) {
-  const profile: [number, number][] = []
-  const segments=Math.max(2,Math.round(angle*columns/TAU))
-  for (let i = 0; i <= n; i++) {
-    // Denser stations on the spherical crown resolve the nearly flat tip.
-    const t=y1>=transition?1-(1-i/n)**2:i/n
-    const y = y1 + (y2 - y1) * t
-    profile.push([Math.max(.0001, hullRadius(y) - offset), y])
+  function hullRadius(y: number) {
+    if (y <= base) return radius
+    if (y >= vehicle.shipHeight) return 0
+    if (y > transition) return Math.sqrt(Math.max(0, crown ** 2 - (y - center) ** 2))
+    return radius - arc + Math.sqrt(arc ** 2 - (y - base) ** 2)
   }
-  const geometry=lathe(profile,segments,start,angle)
-  // Analytic arc normals make reflections continuous across the independently
-  // tessellated window, crown and barrel sections.
-  const normals=geometry.attributes.normal
-  for(let row=0;row<=n;row++){
-    const y=profile[row][1]
-    const ny=y>transition?(y-51.45)/crown:(y-36.5)/arc
-    const radial=Math.sqrt(Math.max(0,1-ny*ny))
-    for(let i=0;i<=segments;i++){
-      const a=start+angle*i/segments
-      normals.setXYZ(i*(n+1)+row,radial*Math.sin(a),ny,radial*Math.cos(a))
+
+  function ogive(y1: number, y2: number, offset = 0, n = 32, start = 0, angle = TAU) {
+    const profile: [number, number][] = []
+    const segments=Math.max(2,Math.round(angle*columns/TAU))
+    for (let i = 0; i <= n; i++) {
+      // Denser stations on the spherical crown resolve the nearly flat tip.
+      const t=y1>=transition?1-(1-i/n)**2:i/n
+      const y = y1 + (y2 - y1) * t
+      profile.push([Math.max(.0001, hullRadius(y) - offset), y])
     }
-  }
-  return geometry
-}
-
-// Keep real holes in both skins. Each row of the hatch patch spans the long
-// arc outside the circular airlock, with the two ends sharing its curved rim.
-export function shipSkin(offset = 0) {
-  const r = 4.5 - offset
-  const parts = new Parts()
-  parts.add(lathe([[r, offset ? 29 : 0], [r, doorY - doorR]], columns))
-  const rows = 28
-  const patch = new CylinderGeometry(r, r, 2 * doorR, columns, rows, true)
-  const { position, normal } = patch.attributes
-  for (let j = 0; j <= rows; j++) {
-    const a = (j / rows) * PI
-    const half = Math.asin(doorR * Math.sin(a) / r)
-    for (let i = 0; i <= columns; i++) {
-      const theta = PI + half + (TAU - 2 * half) * i / columns
-      const index = j * (columns + 1) + i
-      position.setXYZ(index, ...polar(theta, r, doorY + doorR * Math.cos(a)))
-      normal.setXYZ(index, Math.sin(theta), 0, Math.cos(theta))
+    const geometry=lathe(profile,segments,start,angle)
+    // Analytic arc normals make reflections continuous across the independently
+    // tessellated window, crown and barrel sections.
+    const normals=geometry.attributes.normal
+    for(let row=0;row<=n;row++){
+      const y=profile[row][1]
+      const ny=y>transition?(y-center)/crown:(y-base)/arc
+      const radial=Math.sqrt(Math.max(0,1-ny*ny))
+      for(let i=0;i<=segments;i++){
+        const a=start+angle*i/segments
+        normals.setXYZ(i*(n+1)+row,radial*Math.sin(a),ny,radial*Math.cos(a))
+      }
     }
+    return geometry
   }
-  parts.add(patch)
-  parts.add(lathe([[r, doorY + doorR], [r, 36.5]], columns))
-  parts.add(ogive(36.5, sill, offset, 12))
-  for (const a of [0, PI]) parts.add(ogive(sill, lintel, offset, 12, a + windowArc, PI - 2 * windowArc))
-  parts.add(ogive(lintel, offset ? 46.55 : transition, offset, 42))
-  if (!offset) parts.add(ogive(transition, 52.1, 0, 12))
-  return parts.geometry()
+
+  // Keep real holes in both skins. Each row of the hatch patch spans the long
+  // arc outside the circular airlock, with the two ends sharing its curved rim.
+  function shipSkin(offset = 0) {
+    const r = 4.5 - offset
+    const parts = new Parts()
+    parts.add(lathe([[r, offset ? deck[0] - (v4 ? .5 : 1.2) : 0], [r, doorY - doorR]], columns))
+    const rows = 28
+    const patch = new CylinderGeometry(r, r, 2 * doorR, columns, rows, true)
+    const { position, normal } = patch.attributes
+    for (let j = 0; j <= rows; j++) {
+      const a = (j / rows) * PI
+      const half = Math.asin(doorR * Math.sin(a) / r)
+      for (let i = 0; i <= columns; i++) {
+        const theta = PI + half + (TAU - 2 * half) * i / columns
+        const index = j * (columns + 1) + i
+        position.setXYZ(index, ...polar(theta, r, doorY + doorR * Math.cos(a)))
+        normal.setXYZ(index, Math.sin(theta), 0, Math.cos(theta))
+      }
+    }
+    parts.add(patch)
+    parts.add(lathe([[r, doorY + doorR], [r, base]], columns))
+    parts.add(ogive(base, sill, offset, 12))
+    for (const a of windows) parts.add(ogive(sill, lintel, offset, 12, a + windowArc, TAU/windows.length - 2 * windowArc))
+    parts.add(ogive(lintel, offset ? (v4 ? 66 : 46.55) : transition, offset, 42))
+    if (!offset) parts.add(ogive(transition, vehicle.shipHeight, 0, 12))
+    return parts.geometry()
+  }
+
+  return { vehicle, base, deck, doorY, doorR, sill, lintel, windowArc, windows, hullRadius, ogive, shipSkin }
 }

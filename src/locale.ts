@@ -40,10 +40,13 @@ export function bindLanguage() {
 }
 
 const redraw=new Set<()=>void>()
-export function onLanguageChange(refresh:()=>void){redraw.add(refresh)}
+export function onLanguageChange(refresh:()=>void){
+  redraw.add(refresh)
+  return ()=>redraw.delete(refresh)
+}
 
 const phaseNames:Record<string,string>={
-  'STANDBY':'准备就绪','DELUGE ACTIVE':'水冷已启动','COUNTDOWN':'发射倒计时','DELUGE':'水冷导流','IGNITION':'发动机点火',
+  'STANDBY':'待发射','DELUGE ACTIVE':'水冷已启动','COUNTDOWN':'发射倒计时','DELUGE':'水冷导流','IGNITION':'发动机点火',
   'LIFTOFF':'离架升空','ASCENT':'加速爬升','CATCH READY':'回收就绪','REENTRY':'助推器返航','LANDING BURN':'着陆点火',
   'FINAL APPROACH':'机械臂对准','BOOSTER CAUGHT':'助推器已捕获','BOOSTER SECURED':'助推器已就位',
   DEORBIT:'星舰离轨点火','PLASMA ENTRY':'等离子体再入','BELLY FLOP':'腹部平坠',FLIP:'点火翻转',

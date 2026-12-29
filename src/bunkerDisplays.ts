@@ -1,8 +1,10 @@
+import type { Vehicle } from './vehicle'
 import { language, phaseName, t } from './locale'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 import { clockLabel } from './flight'
 
 export type BunkerState = {
+  vehicle:Vehicle; upperEngines:number; ascent:boolean; hover:number
   time: number; night: number; t: number; altitude: number; speed: number; fuel: number
   recovery:boolean; ship:boolean; gap:number; pitch:number; flaps:number[]; spread:number
   canShip:boolean; canLower:boolean; locked:boolean
@@ -10,7 +12,7 @@ export type BunkerState = {
 }
 
 type Ctx = CanvasRenderingContext2D
-const cyan = '#96e1d8', white = '#e1e9ee', muted = '#98a8b4', amber = '#ffb171'
+const cyan = '#8de7df', white = '#edf4f8', muted = '#a8bac8', amber = '#ffb171'
 
 function surface(w: number, h: number, scale = 1) {
   const canvas = document.createElement('canvas')
@@ -66,6 +68,17 @@ function strokeBox(c: Ctx, x: number, y: number, w: number, h: number, r: number
   c.lineWidth = width
   c.strokeStyle = color
   c.stroke()
+}
+
+function dialScale(c:Ctx,x:number,y:number,radius:number){
+  c.save()
+  c.translate(x,y)
+  for(let k=0;k<48;k++){
+    const major=k%4===0
+    rect(c,major?-2:-1,radius,major?4:2,major?11:5,major?'#82a5b8':'#47616c')
+    c.rotate(Math.PI/24)
+  }
+  c.restore()
 }
 
 function graph(c: Ctx, x: number, y: number, w: number, h: number, samples: number[][], names: string[]) {
@@ -166,7 +179,7 @@ function enginePanel(c: Ctx, s: BunkerState) {
 
 function center(c: Ctx, s: BunkerState, history:number[][]) {
   frame(c,1,s.phase)
-  label(c,clockLabel(s.t),22,114,49)
+  label(c,clockLabel(s.t),22,114,47)
   label(c,'MISSION ELAPSED TIME',23,143,16,muted)
   rect(c,22,161,305,1,'#526271')
   const rows = [
@@ -197,7 +210,7 @@ function center(c: Ctx, s: BunkerState, history:number[][]) {
   rect(c,766,406,228,1,'#526271')
   ;['LOX','CH₄'].forEach((name,i)=>{
     label(c,name,767,447+49*i,18)
-    for(let j=0;j<22;j++) rect(c,821+j*8,429+49*i,5,19,j/22<s.fuel/(s.ship?26:5250)?cyan:'#394955')
+    for(let j=0;j<22;j++) rect(c,821+j*8,429+49*i,5,19,j/22<s.fuel/(s.ascent?s.vehicle.upperFuelTonnes:s.ship?26:s.vehicle.fuelTonnes)?cyan:'#394955')
   })
 }
 
@@ -296,8 +309,133 @@ function side(c: Ctx, s:BunkerState, history:number[][], i:number) {
   }
 }
 
-export function createDisplays() {
-  const screens = [surface(512,288,.5),surface(1024,576),surface(512,288,.5)]
+// Both feeds keep their native 16:9 aspect inside the 32:9 surveillance panel.
+export const splitVideo=[{x:55,y:85,w:832,h:468},{x:1161,y:85,w:832,h:468}]
+
+function chamberMap(c:Ctx,cx:number,cy:number,rings:number[],firing:number,upper=false){
+  const radii=upper?[41,142]:[42,104,172]
+  disk(c,cx,cy,205,'#07101a',true)
+  disk(c,cx,cy,205,'#344d5e',false,8)
+  dialScale(c,cx,cy,198)
+  let engine=0
+  rings.forEach((count,index)=>{
+    const radius=radii[index]
+    disk(c,cx,cy,radius,'#253f4d',false,2)
+    for(let i=0;i<count;i++){
+      const angle=(i+(upper&&index===1?.5:0))*Math.PI*2/count
+      const x=cx+radius*Math.sin(angle),y=cy-radius*Math.cos(angle)
+      const lit=engine++<firing
+      const size=upper&&index===1?44:21
+      disk(c,x,y,size,lit?'#ff973f':upper&&index===1?'#183249':'#134346',true)
+      disk(c,x,y,size,lit?amber:upper&&index===1?'#8bbef0':cyan,false,3)
+      if(lit)disk(c,x,y,size*.53,'#fff0cd',true)
+      else label(c,String(engine).padStart(2,'0'),x,y+8,size>22?31:23,white,'center')
+    }
+  })
+}
+
+function widePanel(c:Ctx,s:BunkerState,i:number,samples:number[][]){
+  const gradient=c.createLinearGradient(0,0,0,576)
+  gradient.addColorStop(0,'#14232c')
+  gradient.addColorStop(.64,'#08121b')
+  gradient.addColorStop(1,'#0d171e')
+  c.fillStyle=gradient
+  c.fillRect(0,0,2048,576)
+  rect(c,0,0,2048,66,'#20303b')
+  rect(c,0,64,2048,2,'#49616d')
+  rect(c,23,17,9,32,cyan)
+  label(c,'V4   /   '+[t('姿态与轨迹','ATTITUDE'),t('猛禽 4   /   42 台','RAPTOR 4   /   42'),t('实景监控','LIVE FEEDS')][i],52,46,38)
+  label(c,clockLabel(s.t),1024,49,45,white,'center')
+  const phase=s.phase==='SHIP CAUGHT'?t('星舰 V4 已捕获 · 回收成功','STARSHIP V4 CAUGHT — FULL REUSE ACHIEVED'):phaseName(s.phase)
+  label(c,phase,2014,46,phase.length>30?31:37,s.engines||s.upperEngines?amber:cyan,'right')
+  if(i===2){
+    for(const r of splitVideo){
+      strokeBox(c,r.x-3,r.y-3,r.w+6,r.h+6,4,'#455a69',4)
+      for(const side of [-1,1])for(const edge of [-1,1]){
+        const x=side<0?r.x-5:r.x+r.w+5,y=edge<0?r.y-5:r.y+r.h+5
+        rect(c,x,y,-44*side,-5*edge,cyan)
+        rect(c,x,y,-5*side,-32*edge,cyan)
+      }
+    }
+    label(c,'◀  01',1024,233,45,white,'center')
+    rect(c,946,316,156,3,'#355260')
+    label(c,'02  ▶',1024,432,45,white,'center')
+    return
+  }
+  if(i===1){
+    const booster=s.ship?0:s.engines
+    for(const x of [459,1540])rect(c,x,91,2,460,'#2e414e')
+    for(const [x,txt,count] of [[701,'B',booster],[1291,'S',s.upperEngines]] as const){
+      const upper=txt==='S'
+      chamberMap(c,x,299,upper?[3,6]:ring,count,upper)
+      label(c,(upper?'S2   ':'B1   ')+count+' / '+(upper?9:33),x,555,40,count?amber:cyan,'center')
+    }
+    const metrics=[
+      ['THRUST',s.thrust.toFixed(2)+' MN'],['PROP.',Math.round(s.fuel)+' t'],
+      [t('水冷','DELUGE'),Math.round(s.wet*100)+' %'],
+      [t('距导轨','ALT TO ARMS'),s.recovery?Math.max(0,s.gap).toFixed(2)+' m':'—'],
+      [t('双臂开角','SPREAD'),s.spread.toFixed(1)+'°'],
+      ['MOUNT',s.locked?t('锁定','LOCK'):t('释放','OPEN')],
+    ]
+    metrics.forEach(([key,value],j)=>{
+      const x=j<3?43:1584,y=130+154*(j%3)
+      label(c,key,x,y,36,muted)
+      label(c,value,x,y+66,58,j===0&&s.thrust>0?amber:white)
+      rect(c,x,y+85,394,j<3?7:3,'#354b55')
+      if(j<3)rect(c,x,y+85,394*Math.min(1,samples[179][j]),7,j===0?amber:cyan)
+    })
+    return
+  }
+  // Pitch rotates a wireframe silhouette about the pressure vessel centre.
+  c.save()
+  c.translate(285,296)
+  for(const r of [109,196,212])disk(c,0,0,r,'#34515c',false,3)
+  dialScale(c,0,0,199)
+  for(const sign of [-1,1])rect(c,sign*85,-2,sign*104,4,amber)
+  c.rotate(s.pitch*Math.PI/180)
+  c.strokeStyle=cyan
+  c.lineWidth=4
+  for(const sign of [-1,1]){
+    c.beginPath()
+    c.moveTo(0,-176)
+    c.quadraticCurveTo(27*sign,-146,27*sign,-92)
+    c.lineTo(27*sign,155)
+    c.lineTo(0,155)
+    c.moveTo(27*sign,52)
+    c.lineTo(sign*61,107)
+    c.lineTo(sign*61,155)
+    c.lineTo(sign*27,155)
+    c.moveTo(sign*23,-126)
+    c.lineTo(sign*45,-81)
+    c.lineTo(sign*27,-81)
+    c.stroke()
+  }
+  for(let j=-90;j<=150;j+=30)rect(c,-26,j,52,2,'#489c9f')
+  c.restore()
+  label(c,s.pitch.toFixed(1)+'°',285,556,37,white,'center')
+  for(let j=0;j<4;j++){
+    const y=148+j*107
+    label(c,['F1','F2','A1','A2'][j],559,y,36,muted)
+    rect(c,626,y-20,214,16,'#34434d')
+    rect(c,626,y-20,s.flaps[j]*3,16,cyan)
+    label(c,Math.round(s.flaps[j])+'°',942,y,33,white,'right')
+  }
+  for(let j=0;j<2;j++){
+    const y=128+239*j,colour=j?amber:cyan
+    label(c,j?'V / SPEED':'ALTITUDE',1010,y,36,muted)
+    label(c,j?s.speed.toFixed(1)+' m/s':Math.round(s.altitude)+' m',1990,y,49,colour,'right')
+    for(let k=0;k<4;k++)rect(c,1010,y+36+38*k,978,2,'#233e4d')
+    const values=samples.map(point=>point[3+j]||0)
+    const low=Math.min(...values,0),range=Math.max(...values,1)-low
+    c.beginPath()
+    values.forEach((v,k)=>c.lineTo(1010+978*k/179,y+150-114*(v-low)/range))
+    c.lineWidth=5;c.strokeStyle=colour;c.stroke()
+    disk(c,1988,y+150-114*(values[179]-low)/range,7,colour,true)
+  }
+}
+
+export function createDisplays(wide=false) {
+  const screens = wide?[surface(1024,288,.5),surface(1536,432,.75),surface(1024,288,.5)]:[surface(512,288,.5),surface(1024,576),surface(512,288,.5)]
   const samples:number[][] = Array.from({length:180},()=>[0,1,0])
   let lastTime = -Infinity, prevT = -Infinity, lastPhase='',lastLanguage=''
   function update(s:BunkerState) {
@@ -305,39 +443,58 @@ export function createDisplays() {
     if (lastPhase===s.phase && s.time >= lastTime && s.time-lastTime < 1/15 && s.t>=prevT) return
     lastPhase=s.phase
     if (s.t===prevT && samples.every(v=>v[2]===s.wet) && lastTime!==-Infinity && s.phase==='STANDBY') return
-    if(s.t<prevT || s.time<lastTime) samples.forEach(v=>{v[0]=v[2]=0;v[1]=1})
+    if(s.t<prevT || s.time<lastTime) samples.forEach(v=>{v[0]=v[2]=v[3]=v[4]=0;v[1]=1})
     prevT=s.t
     lastTime=s.time
     samples.shift()
-    samples.push([s.thrust/(s.ship?7.35:80.8),s.fuel/(s.ship?26:5250),s.wet])
-    center(screens[1].ctx,s,samples)
-    for(const n of [0,2]) side(screens[n].ctx,s,samples,n)
+    samples.push([s.thrust/(s.ship?7.35:s.vehicle.thrustMN),s.fuel/(s.ship?26:s.ascent?s.vehicle.upperFuelTonnes:s.vehicle.fuelTonnes),s.wet,s.altitude,s.speed])
+    if(wide){
+      screens.forEach((screen,i)=>widePanel(screen.ctx,s,i,samples))
+    }else{
+      const active=s.ascent?{...s,engines:s.upperEngines,ship:true}:s
+      center(screens[1].ctx,active,samples)
+      for(const n of [0,2]) side(screens[n].ctx,active,samples,n)
+    }
     for(const screen of screens) screen.tex.needsUpdate=true
   }
   return { screens:screens.map(v=>v.tex), update }
 }
 
 export const keyColors=['#f4b460','#ff6635','#83ccef','#7de6b0','#76e4e2','#d7dfa6']
-export function buttonFace(i:number) {
-  const {ctx:c,tex}=surface(384,240)
+export function buttonAtlas(){
+  const {ctx,tex}=surface(384*3,240*2)
+  keyColors.forEach((_,i)=>{
+    ctx.save()
+    ctx.translate(384*(i%3),240*Math.floor(i/3))
+    ctx.beginPath()
+    ctx.rect(0,0,384,240)
+    ctx.clip()
+    buttonFace(ctx,i)
+    ctx.restore()
+  })
+  return tex
+}
+
+function buttonFace(c:Ctx,i:number) {
   const color=keyColors[i]
   const face=c.createLinearGradient(0,0,42,240)
-  face.addColorStop(0,'#3d4853')
-  face.addColorStop(.13,'#202a31')
+  face.addColorStop(0,'#36424a')
+  face.addColorStop(.13,'#1d272e')
   face.addColorStop(.76,'#11181f')
-  face.addColorStop(1,'#0c1013')
+  face.addColorStop(1,'#090e13')
   c.fillStyle=face
   c.fillRect(0,0,384,240)
-  c.shadowBlur=24
+  c.shadowBlur=15
   c.shadowColor=color
-  strokeBox(c,13,13,358,214,24,color,9)
-  c.shadowBlur=9
-  strokeBox(c,23,23,338,194,20,color,1)
-  rect(c,47,49,12,15,color)
-  label(c,['01','02','03','4A','4B','05'][i],334,68,32,color,'right')
-  label(c,['DELUGE','IGNITION','CAM CYCLE','CATCH',t('星舰回收','CATCH'),t('下放','LOWER')][i],192,139,i===2?53:59,white,'center')
-  label(c,['WATER SYSTEM','LAUNCH SEQ','VIDEO ROUTE','BOOSTER',t('星舰主体','SHIP'),t('转运 / 复装','RESTACK')][i],192,190,30,color,'center')
-  return tex
+  strokeBox(c,15,15,354,210,18,color,7)
+  c.shadowBlur=0
+  strokeBox(c,24,24,336,192,13,'#080d10',3)
+  rect(c,47,48,33,10,color)
+  rect(c,86,48,10,10,color)
+  label(c,['01','02','03','4A','4B','05'][i],337,66,34,color,'right')
+  c.shadowBlur=4
+  label(c,['DELUGE','IGNITION','CAM CYCLE','CATCH',t('星舰回收','CATCH'),t('下放','LOWER')][i],192,138,i===2?53:60,white,'center')
+  label(c,['WATER SYSTEM','LAUNCH SEQ','VIDEO ROUTE','BOOSTER',t('星舰主体','SHIP'),t('转运 / 复装','RESTACK')][i],192,190,33,color,'center')
 }
 
 export function operatorKeys() {
@@ -351,10 +508,12 @@ export function operatorKeys() {
   ]
   keys.forEach((row,j)=>row.forEach((k,i)=>{
     c.shadowColor='#52c4e0'
-    c.shadowBlur=6
-    const x=11+i*96,y=11+j*96,color=(i+j)%6===0?'#bcf1ff':'#7096ac'
-    strokeBox(c,x-3,y-3,81,79,9,color,2.5)
-    label(c,k,x+37,y+46,26,color,'center')
+    c.shadowBlur=0
+    const x=11+i*96,y=11+j*96,color=(i+j)%6===0?'#bcf1ff':'#97b9cd'
+    strokeBox(c,x-3,y-3,81,79,9,'#496471',2)
+    rect(c,x+7,y+6,13,3,color)
+    c.shadowBlur=3
+    label(c,k,x+37,y+47,27,color,'center')
   }))
   return tex
 }

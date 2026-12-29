@@ -1,7 +1,19 @@
-import { CanvasTexture, CylinderGeometry, MeshStandardMaterial, Texture, TorusGeometry, Vector3 } from 'three'
+import { CanvasTexture, CylinderGeometry, TorusGeometry, Vector3 } from 'three'
+import { Metalwork, Surface } from './hardwareFinish'
+import { V3, type Vehicle } from './vehicle'
 import { lathe, Parts, PI, pose, TAU, yaw } from './shipParts'
 
 const pale=0xbec3c4, cast=0x72797b, seal=0x282b30, ferric=0x43484b, zinc=0x939799, bronze=0x907052
+// Surface tags survive the single material batch, including nested door leaves.
+const hardwarePalette=new Map<number,Surface>([
+  [seal,Surface.Seal],[0x17191b,Surface.Seal],[0x20242b,Surface.Seal],[0x282829,Surface.Seal],
+  [0xf7b535,Surface.Paint],[0xd38d29,Surface.Paint],[0xe4ad52,Surface.Paint],
+  [0x243a4c,Surface.Lens],[0x1b3447,Surface.Window],[0x8fe4cc,Surface.Guide],
+  [0x282c32,Surface.Forge],[0x34373b,Surface.Forge],[0x646566,Surface.Forge],[0x56595a,Surface.Forge],
+])
+export class Hardware extends Metalwork {
+  constructor(){super(hardwarePalette)}
+}
 const hex=new CylinderGeometry(1,1,1,6)
 function studs(batch:Parts,count:number,x:number,y:number,z:number,radius:number,size:number,color=pale){
   for(let j=0;j<count;j++){
@@ -12,9 +24,9 @@ function studs(batch:Parts,count:number,x:number,y:number,z:number,radius:number
 const scale=new Vector3()
 
 // Metres in the local frame of each stage, measured at the outer lip.
-export const purgePort={azimuth:Math.atan2(3.18,3),radius:4.59,booster:29,ship:12.7}
-function purgeOutlet(p:Parts,h:number,ceramic:boolean){
-  p.at(yaw(purgePort.azimuth,0,h,0),()=>{
+export const purgePort={azimuth:Math.atan2(3.18,3),radius:4.59,booster:29,ship:12.7,boosterV4:41,topV4:73}
+function purgeOutlet(p:Parts,h:number,ceramic:boolean,azimuth=purgePort.azimuth){
+  p.at(yaw(azimuth,0,h,0),()=>{
     const trim=ceramic?0x363433:0x9c9c93
     p.rod(0x17191b,[0,0,4.474],[0,0,4.514],.241,24)
     p.rod(0x0d1011,[0,0,4.512],[0,0,4.519],.146,24)
@@ -37,6 +49,12 @@ function servicePort(p:Parts,x:number,h:number,r:number,large=false){
     p.add(lathe([[r*.56,.051],[r*.56,.091],[r*.61,.098],[r*.61,.115],
       [r*.52,.123],[r*.42,.123],[r*.36,.105],[r*.339,.053]],24),cast,pose([x,h,z],[PI/2,0,0]))
     p.rod(0x111317,[x,h,z+.052],[x,h,z+.054],r*.36,24)
+    // A dark sealing bead and three raised dogs sit inside the socket.
+    p.add(new TorusGeometry(r*.42,.008,5,24),seal,pose([x,h,z+.114]))
+    for(let i=0;i<3;i++){
+      const a=i*TAU/3
+      p.add(lathe([[r*.59,0],[r*.645,.008],[r*.645,.026],[r*.59,.032]],6,a,.54),pale,pose([x,h,z+.078],[PI/2,0,0]))
+    }
   }else{
     p.box(ferric,[x-.048,h,z+.054],[.031,.099,.026])
     p.box(0x545352,[x+.048,h,z+.054],[.031,.099,.026])
@@ -66,15 +84,18 @@ function trunk(p:Parts,a:number,h:number,L:number){
     }
   })
 }
-export function boosterHardware(p:Parts){
-  purgeOutlet(p,purgePort.booster,false)
+export function boosterHardware(p:Parts,vehicle:Vehicle){
+  const v4=vehicle.id==='V4'
+  const stretch=vehicle.boosterHeight-V3.boosterHeight
+  purgeOutlet(p,v4?purgePort.boosterV4:purgePort.booster,false)
+  if(v4)purgeOutlet(p,purgePort.topV4,false,-purgePort.azimuth)
   // The circumferential steel stringers carry the hot-stage separation loads.
   for(const y of [67.65,68.23,71.94,72.225]){
-    p.add(lathe([[4.488,y-.027],[4.57,y-.016],[4.57,y+.023],[4.50,y+.028]],128),y===68.23?ferric:zinc)
+    p.add(lathe([[4.488,y-.027],[4.57,y-.016],[4.57,y+.023],[4.50,y+.028]],128),y===68.23?ferric:zinc,yaw(0,0,stretch,0))
   }
   for(let sector=0;sector<20;sector++){
     const a=sector*TAU/20
-    p.at(yaw(a),()=>{
+    p.at(yaw(a,0,stretch,0),()=>{
       // A fishplate ties each fork into the band. Recess the threaded shank
       // and leave only the washer and the hexagonal head outside the plate.
       p.box(0x545654,[0,67.94,4.555],[.372,.516,.092])
@@ -93,6 +114,8 @@ export function boosterHardware(p:Parts){
         p.rod(pale,[s*.141,68.58,4.348],[s*.146,68.613,4.348],.145,12)
         p.rod(cast,[s*.224,68.445,4.348],[s*.284,68.33,4.488],.061)
       }
+    })
+    p.at(yaw(a),()=>{
       // Quick release and instrumentation under the three parallel manifold bands.
       p.box(ferric,[0,3.43,4.622],[.178,.245,.037])
       p.rod(zinc,[0,3.432,4.626],[0,3.432,4.689],.071,12)
@@ -103,7 +126,7 @@ export function boosterHardware(p:Parts){
       }
       p.box(0x827564,[0,2.872,4.467],[.331,.082,.232])
     })
-    p.at(yaw(a+PI/20),()=>{
+    p.at(yaw(a+PI/20,0,stretch,0),()=>{
       p.box(ferric,[0,71.948,4.386],[.682,.189,.245])
       p.box(zinc,[0,71.951,4.533],[.592,.142,.063])
       for(const s of [-1,1]){
@@ -113,7 +136,7 @@ export function boosterHardware(p:Parts){
       }
     })
   }
-  for(let i=0;i<6;i++){
+  for(let i=0;!v4&&i<6;i++){
     const a=(i+.28)*TAU/6+PI/2
     p.at(yaw(a),()=>{
       for(const s of [-1,1]){
@@ -127,7 +150,7 @@ export function boosterHardware(p:Parts){
     })
   }
   for(const a of [0,PI/2,-PI/2]){
-    p.at(yaw(a),()=>{
+    p.at(yaw(a,0,vehicle.boosterPin-V3.boosterPin,0),()=>{
       p.box(ferric,[0,60.28,4.53],[1.74,.939,.209])
       for(const s of [-1,1]){
         p.box(cast,[s*.686,60.145,4.62],[.148,.631,.208])
@@ -135,15 +158,19 @@ export function boosterHardware(p:Parts){
         p.rod(ferric,[s*.776,60.48,4.63],[s*.949,60.48,4.63],.267,16)
         p.rod(pale,[s*.949,60.48,4.63],[s*.989,60.48,4.63],.194,16)
         p.rod(seal,[s*.982,60.48,4.63],[s*1.02,60.48,4.63],.127,8)
+        // Recessed bearing, sacrificial bronze shim and wrench flats.
+        p.rod(bronze,[s*.918,60.48,4.63],[s*.936,60.48,4.63],.275,24)
+        p.rod(zinc,[s*1.014,60.48,4.63],[s*1.043,60.48,4.63],.091,6)
+        p.rod(ferric,[s*1.042,60.48,4.63],[s*1.048,60.48,4.63],.046,6)
       }
       p.box(zinc,[0,60.786,4.585],[1.224,.114,.216])
     })
   }
   for(const s of [-1,1]){
-    trunk(p,s*2.975,5.25,59.36)
+    trunk(p,s*2.975,5.25,59.36+stretch)
     trunk(p,s*.593,6.2,14.58)
     p.at(yaw(s*2.13),()=>{
-      for(const y of [5.55,21.28,38.42,59.45,66.53])servicePort(p,0,y,.148,y===38.42)
+      for(const y of [5.55,21.28,38.42,59.45+stretch,66.53+stretch])servicePort(p,0,y,.148,y===38.42)
     })
   }
   for(const angle of [.54,-.54,1.55,-1.55,2.47,-2.47]){
@@ -156,11 +183,13 @@ export function boosterHardware(p:Parts){
     })
   }
 }
-export function shipHardware(p:Parts){
+export function shipHardware(p:Parts,vehicle:Vehicle){
+  const v4=vehicle.id==='V4'
+  const extension=vehicle.deckY-vehicle.boosterHeight-(V3.deckY-V3.boosterHeight)
   purgeOutlet(p,purgePort.ship,true)
   for(const s of [-1,1]){
-    trunk(p,s*1.826,3.33,25.1)
-    trunk(p,s*2.466,4.9,24.18)
+    trunk(p,s*1.826,3.33,25.1+extension)
+    trunk(p,s*2.466,4.9,24.18+extension)
     p.at(yaw(s*2.32),()=>{
       servicePort(p,0,33.69,.251)
       servicePort(p,0,29.48,.139)
@@ -172,7 +201,7 @@ export function shipHardware(p:Parts){
       servicePort(p,0,19.43,.21,true)
       servicePort(p,0,26.25,.12)
     })
-    for(const y of [14.64,15.32]){
+    for(const y of v4?[21.56,22.24]:[14.64,15.32]){
       const x=s*.27
       p.add(new TorusGeometry(.171,.022,6,24),seal,pose([x,y,-4.88]))
       p.rod(0x282829,[x,y,-4.873],[x,y,-4.886],.13,20)
@@ -186,31 +215,49 @@ export function shipHardware(p:Parts){
     })
   }
 }
-export function machinedAlloy(m:MeshStandardMaterial,noise:Texture) {
-  m.onBeforeCompile=shader=>{
-    shader.uniforms.tCast={value:noise}
-    shader.vertexShader='varying vec3 foundryP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfoundryP=position;')
-    shader.fragmentShader='uniform sampler2D tCast; varying vec3 foundryP;\n'+shader.fragmentShader
-      .replace('#include <roughnessmap_fragment>',`
-        vec2 place=foundryP.xy+vec2(.408,.19)*foundryP.z;
-        vec4 castGrain=texture2D(tCast,place*.76);
-        vec4 milling=texture2D(tCast,place*vec2(2.,.098));
-        float fingerprint=smoothstep(.17,.84,milling.g*.43+castGrain.r*.65);
-        float da=.78+.32*fingerprint+.071*castGrain.b+.13*(castGrain.a-.5);
-        diffuseColor.rgb*=da;
-        diffuseColor.rgb*=vec3(1.,.98,.943)+castGrain.b*.062;
-        #include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+.11*castGrain.r+.13*milling.g-.096,.18,.56);`)
-      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-        normal=normalize(normal+.026*(castGrain.rgb-.5)+.021*(milling.rgb-.5));`)
+
+// Replace the flat annulus behind the upper bells with overlapping thermal
+// panels and service runs. The channels pass between the fixed RVacs, leaving
+// the centre clear for the three gimballed motors.
+export function thrustDeck(p:Parts,vehicle:Vehicle) {
+  const sectors=vehicle.upperEngines-3
+  const gap=TAU/sectors
+  const panel=lathe([[1.6,3.164],[1.67,3.128],[4.31,3.128],[4.42,3.166]],10,.008,gap/2-.016)
+  for(let i=0;i<2*sectors;i++){
+    p.add(panel,i%2?0x555559:0x49494e,yaw(i*gap/2))
   }
+  for(const [r,y] of [[1.62,3.06],[1.79,2.99],[4.04,3.03],[4.30,2.96]]){
+    p.ring(r>4?cast:zinc,y,r,.042,72)
+  }
+  for(let i=0;i<sectors;i++)p.at(yaw(i*gap),()=>{
+    p.box(ferric,[0,3.04,2.99],[.48,.17,2.49])
+    for(const sign of [-1,1]){
+      p.box(cast,[.22*sign,2.94,2.99],[.053,.076,2.49])
+      const x=sign*.093
+      p.rod(sign>0?0x998166:pale,[x,2.89,1.82],[x,2.89,4.16],.048,10)
+      p.rod(cast,[x,2.89,4.16],[x,2.66,4.29],.049)
+      p.rod(cast,[x,2.66,4.29],[x,.57,4.29],.049)
+      for(const y of [.58,1.34,2.36])p.box(zinc,[x,y,4.36],[.132,.054,.235])
+    }
+    for(const z of [1.98,2.73,3.47,4.02]){
+      p.box(zinc,[0,2.852,z],[.398,.048,.082])
+      for(const x of [-.16,.16])p.rod(seal,[x,2.807,z],[x,2.836,z],.026,6)
+    }
+  })
+  for(const y of [.17,.48,1.53,2.47])p.ring(cast,y,4.43,.034,96)
+  for(let i=0;i<36;i++)p.at(yaw(i*TAU/36),()=>{
+    p.box(ferric,[0,1.69,4.425],[.092,2.85,.079])
+    p.box(cast,[0,.32,4.399],[.225,.247,.085])
+    for(const x of [-.059,.059])p.rod(zinc,[x,.32,4.328],[x,.32,4.36],.032,6)
+  })
 }
-export function millStamp(){
+
+export function millStamp(vehicle:Vehicle){
   const cvs=document.createElement('canvas');cvs.width=512;cvs.height=128
   const c=cvs.getContext('2d')!
   c.fillStyle='#ffffff';c.fillRect(0,0,512,128);c.fillStyle='#17191a'
   c.font='bold 41px monospace'
-  c.fillText('304L   /  03',14,47)
+  c.fillText(vehicle.id==='V4'?'304L   /  04':'304L   /  03',14,47)
   c.fillRect(14,59,303,3);c.fillRect(349,12,3,97)
   c.font='bold 28px monospace';c.fillText('TX  ·  PAD 2',14,99)
   for(let i=0;i<38;i++)if(Math.sin(i*107)>.09)c.fillRect(369+i*3,12,2,87)

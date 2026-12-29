@@ -1,3 +1,5 @@
+import { V3, V4, type Vehicle } from './vehicle'
+import { launchSite } from './launchSite'
 import { distantAir } from './environment'
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Scene, Texture } from 'three'
 import { noise, seeded } from './textures'
@@ -13,34 +15,38 @@ export function smooth(a:number,b:number,v:number){
 function canal(x:number,z:number){
   return z-75-Math.sin(x*.011)*81-Math.sin(x*.024)*28
 }
-export function terrainHeight(x:number,z:number) {
+const sites={V3:launchSite(V3),V4:launchSite(V4)}
+export function terrainHeight(x:number,z:number,vehicle:Vehicle=V3) {
+  const {farmX,farmZ,farmWidth,farmDepth}=sites[vehicle.id]
+  const edge=vehicle.id==='V4'?90:85
   const r=Math.hypot(x,z)
-  if(r<85) return 0
-  const bunker=Math.hypot(x,z-260)
-  if(bunker<11) return 6
-  const farm=smooth(0,33,Math.max(Math.abs(x+113)-34,Math.abs(z+44)-34))
+  if(r<edge) return 0
+  const bunker=Math.hypot(x,z-vehicle.bunkerZ)
+  if(bunker<11) return vehicle.bunkerY
+  const farm=smooth(0,33,Math.max(Math.abs(x-farmX)-farmWidth/2-3,Math.abs(z-farmZ)-farmDepth/2-3))
   const road=smooth(5,19,Math.abs(x-29))
-  const sand=smooth(85,148,r)*farm
+  const sand=smooth(edge,148,r)*farm
   const marsh=smooth(265,346,-x)*(1-smooth(15,72,Math.abs(canal(x,z))))
   const fbm=(noise(x*.004,z*.004)-.32)*10+(noise(x*.012,z*.012)-.5)*3.3+(noise(x*.034,z*.034)-.5)*1.46
   const drifts=1-Math.abs(noise(x*.007+3,z*.018)*2-1)
   const dune=(fbm+drifts*drifts*3.6-1.7)*(.36+smooth(250,640,x)*2.37+smooth(400,890,Math.abs(z))*.4)+.2
   const approach=(1-smooth(11,104,bunker))
-  return sand*((Math.max(-.43,dune*road)*(1-marsh)-marsh*.58)*(1-approach)+6*approach)
+  return sand*((Math.max(-.43,dune*road)*(1-marsh)-marsh*.58)*(1-approach)+vehicle.bunkerY*approach)
 }
 
 // Nested grid around the apron. Cells shared by both axes include the four trench edges.
-function groundGeometry(){
+function groundGeometry(vehicle:Vehicle){
+  const {trenchX,trenchZ}=sites[vehicle.id]
   // Preserve the planar extent of the trench without tessellating the entire
   // concrete slab into sub-metre triangles.
-  const half:number[]=[7,35,60,75,80]
+  const half:number[]=[trenchZ,15,trenchX,60,75,80]
   for(let x=84;x<=4800;x+=x>=1200?120:x>=480?20:x>=180?6:3)half.push(x)
   const axis=[...half.map(x=>-x).reverse(),0,...half]
   const n=axis.length
   const positions:number[]=[], indices:number[]=[],uv:number[]=[]
   for(const [j,z] of axis.entries())for(const [i,x] of axis.entries()){
-    positions.push(x,terrainHeight(x,z)-.016,z);uv.push(x/3.8,z/3.8)
-    if(i*j===0 || (x>-35&&x<=35&&z>-7&&z<=7))continue
+    positions.push(x,terrainHeight(x,z,vehicle)-.016,z);uv.push(x/3.8,z/3.8)
+    if(i*j===0 || (x>-trenchX&&x<=trenchX&&z>-trenchZ&&z<=trenchZ))continue
     const k=j*n+i
     indices.push(k-n-1,k-1,k,k-n-1,k,k-n)
   }
@@ -52,18 +58,25 @@ function groundGeometry(){
   return g
 }
 
-export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:number}){
-  const yard=yardTexture()
+export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:number},vehicle:Vehicle=V3,wet={value:0}){
+  const site=sites[vehicle.id]
+  const {farmX,farmZ,farmWidth,farmDepth}=site
+  const yard=yardTexture(site)
   const m=new MeshStandardMaterial({roughness:.95,normalMap:tex.sand})
   m.normalScale.setScalar(.28)
   m.onBeforeCompile=shader=>{
     shader.uniforms.tFields={value:tex.fields};shader.uniforms.tWear={value:tex.concrete}
     shader.uniforms.night=night
+    shader.uniforms.uDeluge=wet
+    shader.uniforms.uTrench={value:[site.trenchX,site.trenchZ]}
     shader.uniforms.tYard={value:yard}
+    shader.uniforms.farmArea={value:[farmX,farmZ,farmWidth/2+2,farmDepth/2+1]}
     shader.vertexShader='varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vGround=position;')
     shader.fragmentShader=`varying vec3 vGround;
     uniform sampler2D tFields,tWear,tYard;
-    uniform float night;
+    uniform float night,uDeluge;
+    uniform vec2 uTrench;
+    uniform vec4 farmArea;
     ${distantAir}
     // Preserve projected coverage as tyre tracks and lane paint recede.
     float band(float width,float off){
@@ -80,7 +93,8 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     float r=length(q);
     float road=abs(q.x-29.);
     float apron=max(max(abs(q.x)-75.,abs(q.y)-60.),(abs(q.x)+abs(q.y)-129.)*.707);
-    float farm=max(abs(q.x+113.)-33.,abs(q.y+44.)-32.);
+    vec2 farmEdge=abs(q-farmArea.xy)-farmArea.zw;
+    float farm=max(farmEdge.x,farmEdge.y);
     float plant=min(apron,farm);
     vec4 crinkle=texture2D(tFields,q*.041);
     vec2 wind=q+vec2(5.*middle.g+small.r,11.*middle.b+crinkle.r);
@@ -108,7 +122,7 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
 
     // The perimeter track detours around the tank farm. Access lanes continue
     // from the cross road into the spaces between the warehouse rows.
-    float bypass=length(max(abs(q+vec2(113.,44.))-vec2(32.,31.),0.))-15.;
+    float bypass=length(max(farmEdge,0.))-15.;
     float perimeter=r-109.-7.*sin(q.y*.033);
     float turn=max(0.,1.-abs(perimeter-bypass)/23.);
     float track=abs(min(perimeter,bypass)-5.75*turn*turn);
@@ -135,21 +149,29 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     float grid=max(seam.x*min(1.,.076/pixel.x),seam.y*min(1.,.076/pixel.y));
     float wear=texture2D(tWear,q*.063).r;
     float panel=textureLod(tFields,(floor(uv)+.5)/512.,0.).a;
-    float dirty=.44+.33*small.g+.17*middle.b+.22*grit.g+.18*panel;
-    float pores=smoothstep(.46,.92,grain.a)*(.55+.45*grit.b);
+    float closeSlab=1.-smoothstep(.035,.22,max(pixel.x,pixel.y));
+    float dirty=.45+.32*small.g+.17*middle.b+.22*grit.g+.17*panel;
+    // Drag lines from the finishing broom, with adjoining pours brushed
+    // across one another. Their relief disappears once the grooves are tiny.
+    vec2 stroke=mix(q,q.yx,step(.54,panel));
+    vec3 aggregate=texture2D(tFields,stroke*vec2(3.7,.59)+grit.rg*.047).rgb;
+    float ridges=closeSlab*(aggregate.r-.5);
+    float pores=closeSlab*smoothstep(.67,.89,aggregate.b)*(.38+.62*grit.b);
     float scuff=yard.g*(.66+.34*grit.g);
     float soot=exp(-.009*pow(max(abs(q.y)-1.5,0.),2.))*(1.-smoothstep(34.,71.,abs(q.x)));
     float stain=smoothstep(.49,.73,.4*crinkle.b+.26*grit.g+.34*small.b);
     vec3 conc=vec3(.352,.311,.258)*dirty*wear;
     conc*=1.-(.23*band(1.1,plant+1.6)+.19*band(.08,plant+3.5));
-    conc*=1.-.18*pores-.17*stain-.33*scuff;
+    conc*=1.+.15*ridges-.24*pores-.17*stain-.33*scuff;
     conc=mix(conc,vec3(.082,.07,.064),soot*(.21+.37*stain+.11*grit.b));
     float gate=smoothstep(5.3,6.5,road);
     float stripe=max(yard.b,band(.097,plant+4.2)*gate);
-    float paint=.53+.33*grain.b-.26*scuff;
+    float chips=closeSlab*smoothstep(.62,.87,.63*aggregate.g+.37*grain.g);
+    float paint=(.58+.33*grain.b-.26*scuff)*(1.-.77*chips);
     conc=mix(conc,vec3(.79,.488,.096),stripe*paint);
     conc=mix(conc,vec3(.81,.79,.72),band(.079,road-4.6)*smoothstep(26.,32.,abs(q.y))*paint);
-    conc*=1.-.57*grid;
+    float seamAge=max(seam.x,seam.y)*smoothstep(.42,.67,grit.g+.21*(grain.b-.5));
+    conc*=1.-(.46+.22*seamAge)*grid;
     // Parallel drains catch wash water on either side of the mount. Blend
     // the grate down to its open area ratio before the slots become subpixel.
     float channelWidth=abs(q.y)-12.63;
@@ -158,16 +180,29 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     float drain=span*band(.224,channelWidth);
     float slots=1.-smoothstep(.16,.27,abs(fract(q.x/.117)-.5));
     slots=mix(slots,.43,smoothstep(.018,.079,pixel.x))*band(.166,channelWidth);
+    float runoff=span*(1.-smoothstep(.16,.96,abs(channelWidth)+.42*(grain.g-.5)));
+    conc*=1.-.18*runoff*(.54+grit.g);
     conc=mix(conc,mix(vec3(.145,.149,.146),vec3(.024,.022,.018),slots)*wear,drain);
+    // Water travels further down the trench axis. Joint sealant, worn wheel
+    // paths and the lips of the drains collect water before the dry high spots.
+    vec2 outside=max(abs(q)-uTrench,vec2(0.));
+    float spray=1.-smoothstep(.6,7.8,length(outside*vec2(.55,1.))+2.7*(crinkle.g-.5));
+    float wash=uDeluge*max(spray,runoff*.84);
+    float lowPoint=.44*grit.g+.25*grain.r+.31*crinkle.b+.19*grid+.15*scuff+.12*runoff;
+    float wetSlab=wash*(.35+.65*smoothstep(.38,.59,lowPoint+.23*spray));
+    float puddle=smoothstep(.28,.97,wetSlab);
+    conc*=1.-.38*wetSlab;
     float ao=1.-.31*exp(-.04*pow(max(0.,max(abs(q.x)-9.,abs(q.y)-9.)),2.))
                 -.31*exp(-.036*pow(max(0.,max(abs(q.x)-6.,abs(q.y+18.5)-6.)),2.));
     ao*=1.-.85*yard.r;
-    float sandMask=smoothstep(-.04,.08,plant+(.52-grit.g)*.32);
+    float fade=max(.06,.45*fwidth(plant));
+    float sandMask=smoothstep(-fade,fade,plant+(.52-grit.g)*.32);
     diffuseColor.rgb=mix(conc*ao,soil,sandMask);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      float concreteRough=.84+.1*grit.b+.05*grain.r-.21*scuff-.11*stain+.085*grid;
+      float concreteRough=.82+.1*grit.b+.05*grain.r-.23*scuff-.11*stain+.055*grid-.13*stripe*paint;
       float sandRough=mix(.96-.17*mud,.18+.095*crinkle.g,water);
-      roughnessFactor=clamp(mix(mix(concreteRough,.53,drain),sandRough,sandMask),.15,1.);
+      concreteRough=mix(mix(concreteRough,.53,drain),.14+.12*grain.g,puddle);
+      roughnessFactor=clamp(mix(concreteRough,sandRough,sandMask),.13,1.);
     `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
       metalnessFactor=.52*drain*(1.-slots);
     `).replace('#include <normal_fragment_maps>',`
@@ -181,8 +216,10 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
       vec3 flatWater=mat3(viewMatrix)*vec3(.034*(grit.r-.5),1.,.055*(grain.g-.5));
       soilNormal=mix(soilNormal,flatWater,water);
       vec2 lip=-sign(joint)*seam*(1.-smoothstep(vec2(.01),vec2(.04),pixel))*.22;
-      vec2 gritSlope=(grain.gb-.5)*.086+(grit.ba-.5)*.048;
-      vec3 slabNormal=tbn*vec3(lip+gritSlope,1.);
+      vec2 gritSlope=(grain.gb-.5)*.065+(grit.ba-.5)*.033;
+      gritSlope+=mix(vec2(1.,.21),vec2(.21,1.),step(.54,panel))*ridges*.26;
+      vec2 slope=mix(lip+gritSlope,.031*(grain.bg-.5)+.017*(grit.bg-.5),puddle);
+      vec3 slabNormal=tbn*vec3(slope,1.);
       normal=normalize(mix(slabNormal,soilNormal,sandMask));
     `).replace('#include <fog_fragment>',`#include <fog_fragment>
       if(r>2850.){
@@ -195,12 +232,22 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     `).replace('#include <emissivemap_fragment>',`
       float gantryGlow=exp(-.005*dot(q,q));
       float pools=exp(-.005*pow(length(vec2(abs(q.x)-54.,abs(q.y)-39.)),2.));
-      float tankGlow=exp(-.001*pow(length(q-vec2(-109.,-56.)),2.));
+      vec2 tanks=q-farmArea.xy;
+      float tankGlow=exp(-.001*dot(tanks,tanks));
       totalEmissiveRadiance+=night*diffuseColor.rgb*(vec3(2.65,.9,.15)*gantryGlow+
         vec3(.66,.62,.48)*pools+vec3(.62,.73,.85)*tankGlow);
+      if(puddle*night>.001){
+        // Intersect the reflected sightline with the six downlights on
+        // the underside of the mount, without a second scene render.
+        vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+        vec2 hit=abs(q+ray.xz*(15.16/max(.12,ray.y)));
+        vec2 delta=vec2(min(hit.x,abs(hit.x-7.93)),hit.y-7.15);
+        float highlight=exp(-dot(delta*vec2(.33,.72),delta));
+        totalEmissiveRadiance+=vec3(1.23,.49,.079)*night*puddle*highlight;
+      }
     `)
   }
-  const terrain=new Mesh(groundGeometry(),m)
+  const terrain=new Mesh(groundGeometry(vehicle),m)
   terrain.receiveShadow=true
   scene.add(terrain)
   const random=seeded(1524),ob=new Object3D(),col=new Color()
@@ -218,15 +265,15 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     while(i<count){
       const theta=random()*Math.PI*2,r=96+random()**1.5*305
       const x=r*Math.sin(theta),z=r*Math.cos(theta)
-      const farmDist=Math.hypot(Math.max(Math.abs(x+113)-32,0),Math.max(Math.abs(z+44)-31,0))
+      const farmDist=Math.hypot(Math.max(Math.abs(x-farmX)-farmWidth/2-2,0),Math.max(Math.abs(z-farmZ)-farmDepth/2-1,0))
       const perimeter=r-109-7*Math.sin(z*.033)
       const turn=Math.max(0,1-Math.abs(perimeter-farmDist+15)/23)
       const loop=Math.min(perimeter,farmDist-15)-5.75*turn*turn
       if(farmDist<4||Math.abs(loop)<6||Math.abs(z+110-x*.07+Math.sin(x*.012)*10)<6||
-         Math.abs(x-29)<7||Math.hypot(x,z-260)<12||x< -265&&Math.abs(canal(x,z))<18||
+         Math.abs(x-29)<7||Math.hypot(x,z-vehicle.bunkerZ)<12||x< -265&&Math.abs(canal(x,z))<18||
          Math.abs(x+356)<201&&Math.abs(z+210)<63)continue
       const s=(.11+random()**2*.94)*(g===rock?.63:1.24)
-      ob.position.set(x,terrainHeight(x,z)-.025,z);ob.scale.set(s,s*(g===rock?.23+random()*.32:.9),s*.65)
+      ob.position.set(x,terrainHeight(x,z,vehicle)-.025,z);ob.scale.set(s,s*(g===rock?.23+random()*.32:.9),s*.65)
       ob.rotation.y=theta*35;ob.updateMatrix();ins.setMatrixAt(i,ob.matrix)
       col.set(g===rock?0x8d745e:0x786241).multiplyScalar(.43+random())
       ins.setColorAt(i++,col)
@@ -295,7 +342,7 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
         box(x+i*.54,9.829,z,.83,.186,.515,0xe7dece,0,5.5)
       }
     }
-    const ground=terrainHeight(54,s*94)
+    const ground=terrainHeight(54,s*94,vehicle)
     drum(54,ground+2.32,s*94,.1,4.64,0x474948)
     box(54,ground+4.91,s*94,1.66,.7,.58,0x434344)
     for(let j=0;j<4;j++)box(53.45+j*.36,ground+5,s*93.71,.271,.46,.191,0xe6ebd8,0,9)
@@ -315,7 +362,7 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     }
   }
   for(const [i,{x,z,w,d,h}] of sheds.entries()){
-    const y=terrainHeight(x,z)
+    const y=terrainHeight(x,z,vehicle)
     box(x,y+h*.5-.8,z,w,h+1.6,d,i%5?0xa9a496:0x987c66)
     box(x,y+h+.12,z,w+.44,.3,d+.39,i%4?0xc4bfae:0x929489)
     box(x-w*.22,y+h+.59,z,2.72,.72,1.65,0x777970)
@@ -338,16 +385,37 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
   coating.onBeforeCompile=shader=>{
     shader.uniforms.night=night
     shader.uniforms.tWear={value:tex.rust}
-    shader.vertexShader='attribute float lampPower; varying vec4 yardPart;\n'+shader.vertexShader.replace(
+    const varying='varying vec4 yardPart, paintFace;\n'
+    shader.vertexShader='attribute float lampPower; '+varying+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
-      yardPart=vec4((instanceMatrix*vec4(position,1.)).xyz,lampPower);`)
-    shader.fragmentShader='uniform float night; uniform sampler2D tWear; varying vec4 yardPart;\n'+shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      yardPart=vec4((instanceMatrix*vec4(position,1.)).xyz,lampPower);
+      vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+      vec2 extent=abs(normal.y)>.5?size.xz:(abs(normal.x)>.5?size.zy:size.xy);
+      vec2 pos=abs(normal.y)>.5?position.xz:(abs(normal.x)>.5?position.zy:position.xy);
+      paintFace=vec4(pos*extent,.5*extent);`)
+    shader.fragmentShader='uniform float night; uniform sampler2D tWear; '+varying+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
       vec3 local=yardPart.xyz;
-      vec3 film=texture2D(tWear,vec2(local.x+local.z,local.y)*vec2(.17,.057)).rgb;
-      float dirt=1.-smoothstep(.03,.47,local.y);
-      diffuseColor.rgb*=.91+.16*film.g-.22*film.r-.38*dirt;
-      totalEmissiveRadiance+=diffuseColor.rgb*night*yardPart.w;`)
+      // The weather pattern continues across each container and its ribs.
+      // Small chips follow the corners of the individual parts.
+      vec3 film=texture2D(tWear,vec2(local.x+local.z,local.y+.19*local.z)*vec2(.47,.071)).rgb;
+      vec3 flakes=texture2D(tWear,paintFace.xy*2.31+local.xz*.11).rgb;
+      vec2 margin=paintFace.zw-abs(paintFace.xy);
+      float edge=min(margin.x,margin.y);
+      float px=max(.001,fwidth(edge));
+      float rubbed=(1.-smoothstep(.004,.028+.35*px,edge))*min(1.,.035/px);
+      float dirt=1.-smoothstep(.025,.54,local.y+.19*(film.b-.47));
+      float chip=smoothstep(.25,.57,film.r+.41*flakes.r+.18*rubbed);
+      float faded=clamp(1.-yardPart.w,0.,1.);
+      diffuseColor.rgb*=1.+faded*(.24*(film.b-.47)+.13*(flakes.g-.33)-.4*dirt);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.134,.061,.031),.66*chip*faded);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.351,.341),.27*rubbed*faded);
+    `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=mix(.27,.59+.14*dirt+.21*chip-.22*rubbed+.14*(film.b-.47),faded);
+    `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      vec2 nearLight=abs(local.xz)-vec2(54.,39.);
+      float pool=1.-smoothstep(0.,185.,dot(nearLight,nearLight));
+      totalEmissiveRadiance+=diffuseColor.rgb*night*(yardPart.w+vec3(.53,.45,.31)*pool*faded);`)
   }
   const housing=new InstancedMesh(geometry,coating,blocks.length)
   blocks.forEach(([mx,c,power],i)=>{
@@ -357,4 +425,5 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
   const details=new InstancedMesh(new CylinderGeometry(1,1,1,14),new MeshStandardMaterial({metalness:.37,roughness:.54}),poles.length)
   poles.forEach(([mx,c],i)=>{details.setMatrixAt(i,mx);details.setColorAt(i,col.setHex(c))})
   details.castShadow=details.receiveShadow=true;scene.add(details)
+  return yard
 }

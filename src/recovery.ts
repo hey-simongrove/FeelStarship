@@ -1,7 +1,8 @@
-import { type Object3D, Quaternion, Vector3 } from 'three'
+import { type Matrix4, type Object3D, Quaternion, type Vector2, Vector3 } from 'three'
 import { smooth } from './terrain'
+import { V3, type Vehicle } from './vehicle'
 
-export const PIN = {booster:60.2, ship:39.5}
+export const PIN = {booster:V3.boosterPin, ship:V3.shipPin}
 export const CATCH_Z=-4.5
 export const BEARING_HEIGHT=1.94
 export const STATIC_COMPRESSION=.35
@@ -15,6 +16,19 @@ const bank=new Quaternion()
 export function gimbalEngines(group:Object3D,angle:number){
   group.rotation.x=angle
   group.position.set(0,1.6*(1-Math.cos(angle)),-1.6*Math.sin(angle))
+}
+
+// The two components encode an axis-angle vector in the local XZ plane.
+// Each SL bell and its exhaust rotate about the same stationary thrust joint.
+const axis=new Vector3(),tilt=new Quaternion(),pivot=new Vector3()
+export function boosterTilt(gimbal:Vector2,out:Quaternion){
+  const angle=gimbal.length()
+  return angle?out.setFromAxisAngle(axis.set(gimbal.x/angle,0,gimbal.y/angle),angle):out.identity()
+}
+export function boosterGimbalPose(gimbal:Vector2,pose:Matrix4,x=0,z=0){
+  boosterTilt(gimbal,tilt)
+  pivot.set(x,1.6,z).applyQuaternion(tilt)
+  return pose.makeRotationFromQuaternion(tilt).setPosition(x-pivot.x,1.6-pivot.y,z-pivot.z)
 }
 
 // Cubic Hermite segments share both altitude and slope at each boundary.
@@ -38,7 +52,7 @@ export function entryHeating(altitude:number,speed:number){
   return smooth(.27,1.03,flux)
 }
 
-export function shipApproach(time:number, target:number, p:Vector3, q:Quaternion, flaps:number[]){
+export function shipApproach(time:number, target:number, p:Vector3, q:Quaternion, flaps:number[],vehicle:Vehicle=V3){
   const t=time-FLIP_AT
   const glide=smooth(3,13,time)
   const flip=smooth(.55,4.8,t), upright=smooth(4.8,6.8,t)
@@ -57,8 +71,8 @@ export function shipApproach(time:number, target:number, p:Vector3, q:Quaternion
   }
 
   // Fly the centre of mass through the flip. The skirt sweeps around it.
-  const pivot=26
-  const entry=580+pivot*Math.cos(85*DEG)
+  const pivot=vehicle.id==='V4'?35:26
+  const entry=(vehicle.id==='V4'?600:580)+pivot*Math.cos(85*DEG)
   const end=target+pivot
   const s=entrySeconds(time)
   const y=time<8?arc(s,160,89500,45500,-170,-350)

@@ -1,10 +1,11 @@
 import {
   BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Group, InstancedMesh,
-  LOD, Matrix4, MeshStandardMaterial, Texture, TubeGeometry, Vector3,
+  LOD, Matrix4, MeshStandardMaterial, Texture, TubeGeometry, Vector2, Vector3,
 } from 'three'
 import { lathe, Parts, PI, polar, pose, TAU, yaw, type XYZ } from './shipParts'
-import { gimbalEngines } from './recovery'
+import { boosterGimbalPose, gimbalEngines } from './recovery'
 import { engineFinish } from './shipFinish'
+import type { Vehicle } from './vehicle'
 
 const soot = 0x28272a, dark = 0x393e43, grey = 0x72797d, steel = 0xa5a8a6
 const chrome = 0xd9dcda, brass = 0xaf835c, copper = 0xa66646
@@ -15,9 +16,10 @@ type Profile = [number,number][]
 // two differently sized bells of the upper stage.
 class Engine extends Parts {
   private regions: [number, number, number][] = []
-  constructor(readonly vacuum:boolean, readonly segments:number) { super() }
+  constructor(readonly vacuum:boolean, readonly segments:number, readonly v4:boolean) { super() }
   get detailed() { return this.segments>44 }
-  get height() { return this.vacuum ? 2.08 : 1.61 }
+  get height() { return this.vacuum ? (this.v4?2.44:2.08) : 1.61 }
+  get length() { return this.v4 ? (this.vacuum?3.2:3.15) : 3.1 }
 
   surface(type:number, color:number, section:Profile, n:number) {
     const from = this.count
@@ -49,7 +51,8 @@ function nozzle(b:Engine) {
   const n = b.segments
   // Two distinct skins around a parabolic divergent section. Turning the
   // contour back into the throat keeps the bore open when viewed from below.
-  const bore=(t:number)=>.111+(R-.028-.111)*(1-.24*t-.25*t*t-.51*t**4)
+  const throat=b.v4?.115:.111
+  const bore=(t:number)=>throat+(R-.028-throat)*(1-.24*t-.25*t*t-.51*t**4)
   const shell=(t:number)=>bore(t)+.018+.011*t
   const rows=b.detailed?[0,.08,.16,.25,.34,.43,.52,.60,.68,.75,.81,.86,.91,.95,.978,1]:
     n===44?[0,.12,.25,.36,.49,.61,.72,.81,.91,.965,1]:[0,.34,.6,.8,.932,1]
@@ -99,8 +102,8 @@ function nozzle(b:Engine) {
 
 function powerhead(b:Engine) {
   // The vacuum extension leaves less axial room for the powerhead under the
-  // vehicle's thrust plate. Keep the two sets of feed interfaces at y=3.1.
-  const frame=new Matrix4().makeScale(1,(3.1-b.height)/1.49,1).setPosition(0,b.height,0)
+  // vehicle's thrust plate. Size the casting to meet the feed interfaces.
+  const frame=new Matrix4().makeScale(1,(b.length-b.height)/1.49,1).setPosition(0,b.height,0)
   b.at(frame,()=>{
     // Split thrust lugs transfer load from the powerhead to the skirt plate.
     // The annular opening lets light past the cabling between the bells.
@@ -196,8 +199,8 @@ function powerhead(b:Engine) {
   })
 }
 
-function raptor(vacuum:boolean,segments:number) {
-  const b=new Engine(vacuum,segments)
+function raptor(vacuum:boolean,segments:number,v4:boolean) {
+  const b=new Engine(vacuum,segments,v4)
   nozzle(b)
   powerhead(b)
   return b.finish()
@@ -212,14 +215,16 @@ function tagUpper(g:BufferGeometry,base:number){
 
 function bank(material:MeshStandardMaterial, frames:Matrix4[], name:string) {
   const root=new LOD()
+  const levels:InstancedMesh[]=[]
   root.name=name
   return {
-    root,
+    root,levels,
     add(geometry:BufferGeometry, distance:number){
       const mesh=new InstancedMesh(geometry,material,frames.length)
       frames.forEach((frame,i)=>mesh.setMatrixAt(i,frame))
       mesh.name=name+(distance>35?' · distant':distance?' · array':' · inspection')
       mesh.castShadow=mesh.receiveShadow=true
+      levels.push(mesh)
       root.addLevel(mesh,distance,.075)
       mesh.visible=distance===0
     },
@@ -229,9 +234,22 @@ function bank(material:MeshStandardMaterial, frames:Matrix4[], name:string) {
 // Engine count, pitch radius and bell rim radius, from the centre out.
 export const boosterRings=[[3,.85,.59],[10,2.1,.644],[20,3.7,.57]] as const
 
-export function engines(booster:Group,ship:Group,textures:Record<string,Texture>,night:{value:number}) {
+// The order is the cutoff sequence used by the engine shader and plume.
+// All mounts are stage-local at the lip, with the three gimballed SLs first.
+export function upperMounts(vehicle:Vehicle) {
+  const v4=vehicle.id==='V4', count=vehicle.upperEngines-3
+  const ring=(n:number,r:number,y:number,offset:number)=>Array.from({length:n},(_,i)=>{
+    const a=(i+offset)*TAU/n
+    return yaw(a,...polar(a,r,y))
+  })
+  return {sea:ring(3,v4?.9:.89,.05,0),vacuum:ring(count,v4?3.15:2.87,.03,.5)}
+}
+
+export function engines(booster:Group,ship:Group,textures:Record<string,Texture>,night:{value:number},vehicle:Vehicle) {
+  const v4=vehicle.id==='V4'
+  const raptorName=v4?'Raptor 4':'Raptor 3'
   const firing={value:0},heat={value:0},elapsed={value:0},upperBurn={value:0}
-  const material=engineFinish(textures,night,{firing,heat,elapsed,upperBurn})
+  const material=engineFinish(textures,night,{firing,heat,elapsed,upperBurn},vehicle)
   const mounts:Matrix4[]=[]
   // A 3.70 m pitch circle leaves only 1.158 m between neighbouring outer
   // axes. Keep the plume axes fixed and preserve a gap between circular rims.
@@ -241,26 +259,40 @@ export function engines(booster:Group,ship:Group,textures:Record<string,Texture>
       mounts.push(yaw(a,...polar(a,r,0)).scale(new Vector3(rim/.65,1,rim/.65)))
     }
   }
-  const cluster=bank(material,mounts,'Raptor 3 · 3 + 10 + 20')
-  const upper=bank(material,[0,1,2].map(i=>yaw(i*TAU/3,...polar(i*TAU/3,.89,.05))),'Raptor 3 · sea level')
-  const vac=bank(material,[1,3,5].map(i=>yaw(i*PI/3,...polar(i*PI/3,2.87,.03))),'RVac')
+  const cluster=bank(material,mounts,raptorName+' · 3 + 10 + 20')
+  const {sea,vacuum}=upperMounts(vehicle)
+  if(v4)for(const mount of sea)mount.scale(new Vector3(.66/.65,1,.66/.65))
+  const upper=bank(material,sea,raptorName+' · sea level')
+  const vac=bank(material,vacuum,'RVac')
   // The fixed trench feed looks at all 33 bells from 10.2 m below. Preserve
   // the machined lip there but skip the small hardware hidden behind it.
   for(const [segments,near,upperNear] of [[56,0,0],[44,9,14],[20,48,60]]){
-    const sea=raptor(false,segments)
-    const vacuum=raptor(true,segments)
+    const sea=raptor(false,segments,v4)
+    const vacuum=raptor(true,segments,v4)
     cluster.add(sea,near)
     upper.add(tagUpper(sea.clone(),10),upperNear)
     vac.add(tagUpper(vacuum,20),upperNear)
   }
   booster.add(cluster.root);ship.add(upper.root,vac.root)
-  return (seconds:number,count:number,thrust:number,upperCount:number,gimbal:number)=>{
+  const tilt=new Matrix4(),centered=new Vector2(),previous=new Vector2()
+  return (seconds:number,count:number,thrust:number,upperCount:number,gimbal:number,boosterGimbal=centered)=>{
     const dt=Math.max(0,Math.min(.2,seconds-elapsed.value))
     elapsed.value=seconds
     upperBurn.value=upperCount
     gimbalEngines(upper.root,gimbal)
+    // Keep every LOD in sync while the returning booster crosses the camera
+    // thresholds. The outer twenty engines are bolted to the thrust ring.
+    if(v4&&!previous.equals(boosterGimbal)){
+      previous.copy(boosterGimbal)
+      for(let i=0;i<13;i++){
+        const mount=mounts[i]
+        boosterGimbalPose(boosterGimbal,tilt,mount.elements[12],mount.elements[14]).multiply(mount)
+        for(const level of cluster.levels)level.setMatrixAt(i,tilt)
+      }
+      for(const level of cluster.levels)level.instanceMatrix.needsUpdate=true
+    }
     firing.value=count
-    const target=count?Math.min(1,thrust/(count*2.45)):0
+    const target=count?Math.min(1,thrust/(count*(v4?3:2.45))):0
     heat.value+=(target-heat.value)*(1-Math.exp(-dt*(count?7:.42)))
   }
 }

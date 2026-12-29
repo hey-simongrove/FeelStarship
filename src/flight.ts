@@ -1,38 +1,45 @@
-import { Quaternion, Vector3 } from 'three'
-import { BEARING_HEIGHT, STATIC_COMPRESSION, CATCH_Z, compression, DEG, entryHeating, entrySeconds, FLIP_AT, PIN, shipApproach, STAND, travel } from './recovery'
+import { Quaternion, Vector2, Vector3 } from 'three'
+import { STATIC_COMPRESSION, CATCH_Z, boosterTilt, compression, DEG, entryHeating, entrySeconds, FLIP_AT, shipApproach, STAND, travel } from './recovery'
 import { smooth } from './terrain'
+import { V3, type Vehicle } from './vehicle'
 
-const G=9.80665, dryMass=395000, propellant=5250000, maxForce=80.8e6
+const G=9.80665
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 const up=new Vector3(0,1,0)
 const tmp=new Vector3(),torque=new Vector3(),dq=new Quaternion()
-export const COUNTDOWN_SECONDS=5
-const DELUGE_AT=-3.5
+export const COUNTDOWN_SECONDS=V3.countdown
+export const BOOSTER_THRUST_MN=V3.thrustMN
 export const STAGING_ALTITUDE=1500
-export const BOOSTER_THRUST_MN=maxForce/1e6
 export function ignitionLevels(t:number,levels:Vector3){
   return levels.set(smooth(-2.5,-2,t),smooth(-2.2,-1.68,t),smooth(-1.8,-.24,t))
 }
 export type FlightMode='idle'|'count'|'flight'|'return'|'caught'|'lowering'|'parked'
 export class Mission {
+  constructor(readonly vehicle:Vehicle=V3){
+    this.clock=-vehicle.countdown
+    this.fuel=vehicle.fuelTonnes
+    this.upperFuel=vehicle.upperFuelTonnes
+    this.upper=new Vector3(0,this.interfaceY,0)
+    this.com=this.initialCom
+  }
   mode:FlightMode='idle'
-  clock=-COUNTDOWN_SECONDS
+  clock:number
   returnTime=0
   caughtTime=0
   manualWater=false
   wet=0
   engines=0
   thrust=0
-  fuel=5250
-  com=60
+  fuel:number
+  com:number
   position=new Vector3(0,20,0)
   velocity=new Vector3()
   attitude=new Quaternion()
   omega=new Vector3()
   separated=false
   stageTime=0
-  upperFuel=1600
-  upper=new Vector3(0,92.3,0)
+  upperFuel:number
+  upper:Vector3
   upperVelocity=new Vector3()
   upperAttitude=new Quaternion()
   shipReturn=false
@@ -41,22 +48,29 @@ export class Mission {
   flaps=[0,0,0,0]
   pitch=0
   gimbal=0
+  boosterGimbal=new Vector2()
   boom:Vector3|null=null
   private closingTime=0
   private initialRail=0
   operationTime=0
   private speedIntegral=0
   private accum=0
+  private get block4(){return this.vehicle.id==='V4'}
+  private get initialCom(){return this.block4?72:60}
+  private get interfaceY(){return 20+this.vehicle.boosterHeight}
   get canCatch(){return this.mode==='flight' && this.altitude>=STAGING_ALTITUDE}
   get canShip(){return this.mode==='idle'||this.canCatch||this.mode==='parked'&&!this.shipReturn}
   get recovering(){return this.mode==='return'||this.mode==='caught'||this.mode==='lowering'||this.mode==='parked'}
   get body(){return this.shipReturn?this.upper:this.position}
   get motion(){return this.shipReturn?this.upperVelocity:this.velocity}
   get orientation(){return this.shipReturn?this.upperAttitude:this.attitude}
-  get pin(){return this.shipReturn?PIN.ship:PIN.booster}
-  get targetRail(){return !this.shipReturn?92:this.boosterParked?136:85}
+  get pin(){return this.shipReturn?this.vehicle.shipPin:this.vehicle.boosterPin}
+  get targetRail(){
+    if(this.block4)return !this.shipReturn?100:this.boosterParked?162:102
+    return !this.shipReturn?92:this.boosterParked?136:85
+  }
   get pinGap(){return this.body.y+this.pin*(1-2*(this.orientation.x**2+this.orientation.z**2))-this.railY}
-  get settle(){return this.shipReturn?10:15}
+  get settle(){return this.shipReturn?10:this.block4?8:15}
   get canLower(){return this.mode==='caught'&&this.caughtTime+1e-8>=this.settle}
   // The main control follows the full two-stage recovery. The individual
   // console controls can also initiate a solo ship return.
@@ -73,9 +87,12 @@ export class Mission {
   get transfer(){return this.shipReturn&&!this.boosterParked}
   get flipTime(){return this.returnTime-FLIP_AT}
   get heating(){return this.shipReturn&&this.mode==='return'?entryHeating(this.upper.y,this.upperVelocity.length()):0}
-  get upperEngines(){return this.shipReturn?this.engines:this.separated&&this.upperFuel>0&&this.mode==='flight'?6:0}
+  get upperAscent(){return this.separated&&this.mode==='flight'}
+  get upperEngines(){return this.shipReturn?this.engines:this.upperAscent&&this.upperFuel>0?this.vehicle.upperEngines:0}
+  private get orbitalThrust(){return this.block4?27:15.8}
+  get upperThrust(){return this.shipReturn?this.thrust:this.upperEngines?this.orbitalThrust:0}
   get clearance(){
-    const base=this.transfer&&this.sled>11?STAND.y:this.shipReturn&&this.boosterParked?92.3:20
+    const base=this.transfer&&this.sled>11?STAND.y:this.shipReturn&&this.boosterParked?this.interfaceY:20
     return this.body.y-base
   }
   get altitude(){return this.body.y-20}
@@ -93,13 +110,14 @@ export class Mission {
     if(this.mode==='return')return this.engines===3?'FINAL APPROACH':this.engines?'LANDING BURN':'REENTRY'
     if(this.canCatch)return 'CATCH READY'
     if(this.clock>=0)return this.altitude<120?'LIFTOFF':'ASCENT'
-    return this.clock>=-2.5?'IGNITION':this.clock>=DELUGE_AT?'DELUGE':'COUNTDOWN'
+    return this.clock+1e-9>=-2.5?'IGNITION':this.clock+1e-9>=this.vehicle.delugeAt?'DELUGE':'COUNTDOWN'
   }
   get water(){
-    return this.mode==='idle'?this.manualWater:this.mode==='count'?(this.manualWater||this.clock>=DELUGE_AT):this.mode==='flight'&&this.altitude<95
+    return this.mode==='idle'?this.manualWater:this.mode==='count'?(this.manualWater||this.clock+1e-9>=this.vehicle.delugeAt):this.mode==='flight'&&this.altitude<95
   }
-  get bridge(){return smooth(-COUNTDOWN_SECONDS,DELUGE_AT,this.clock)}
-  private get destination(){return !this.shipReturn?20:this.transfer?STAND.y:92.3}
+  get bridge(){return smooth(-this.vehicle.countdown,this.vehicle.delugeAt,this.clock)}
+  get sqd(){return smooth(this.block4?0:-.25,.92,this.clock)}
+  private get destination(){return !this.shipReturn?20:this.transfer?STAND.y:this.interfaceY}
   private get drop(){return this.targetRail-STATIC_COMPRESSION-this.pin-this.destination}
   private get speed(){return this.transfer?1.6:.8}
   private get alignTime(){return this.transfer?12:4}
@@ -107,15 +125,18 @@ export class Mission {
   get clamps(){
     if(this.boosterParked)return 0
     if(!this.shipReturn&&this.mode==='lowering')return 1-smooth(0,1,this.released)
-    return smooth(-.02,.31,this.clock)
+    return smooth(this.block4?0:-.02,.31,this.clock)
   }
   get spread(){
-    if(!this.recovering)return 1+smooth(-4.5,-2.5,this.clock)*31
+    if(!this.recovering)return 1+smooth(this.block4?-9:-4.5,-2.5,this.clock)*31
     if(this.mode==='return')return 32*(1-smooth(0,this.shipReturn?3.1:4.3,this.closingTime))
     return 32*smooth(2,5.1,this.released)
   }
   get armsY(){
-    if(!this.recovering)return 80+(49+BEARING_HEIGHT)*(1-smooth(3,22,this.clock))
+    if(!this.recovering){
+      const standby=this.block4?100:80
+      return standby+(this.vehicle.idleRail-standby)*(1-smooth(3,22,this.clock))
+    }
     if(this.mode==='return')return this.initialRail+(this.targetRail-this.initialRail)*smooth(0,this.shipReturn?15:6,this.returnTime)
     return this.targetRail-travel(this.operationTime-this.alignTime,this.drop,this.speed)-.95*smooth(1,2,this.released)
   }
@@ -128,7 +149,7 @@ export class Mission {
   }
   get pusher(){return smooth(.45,1.45,this.caughtTime)*(1-smooth(0,1,this.released))}
   launch(){if(this.mode==='idle')this.mode='count'}
-  reset(){Object.assign(this,new Mission())}
+  reset(){Object.assign(this,new Mission(this.vehicle))}
   recover(ship=false){
     if(!(ship?this.canShip:this.canCatch))return
     this.initialRail=this.armsY
@@ -145,7 +166,8 @@ export class Mission {
       return
     }
     this.fuel=106
-    this.position.set(120,2800,35)
+    if(this.block4)this.position.set(130,1500,40)
+    else this.position.set(120,2800,35)
     this.velocity.set(0,-368,0)
     this.attitude.setFromAxisAngle(tmp.set(0,0,1),.105)
     this.omega.set(0,0,0)
@@ -169,12 +191,12 @@ export class Mission {
       if(this.mode==='idle')continue
       this.clock+=h
       if(this.mode==='count'){
-        const t=this.clock
+        const t=this.clock+1e-9
         this.engines=t>=-1.8?33:t>=-2.2?13:t>=-2.5?3:0
         const rings=ignitionLevels(t,tmp)
-        this.thrust=BOOSTER_THRUST_MN*(3*rings.x+10*rings.y+20*rings.z)/33
+        this.thrust=this.vehicle.thrustMN*(3*rings.x+10*rings.y+20*rings.z)/33
         this.consume(h)
-        if(t>=0)this.mode='flight'
+        if(t>=0){this.clock=0;this.mode='flight'}
       }
       if(this.mode==='flight')this.ascent(h)
       if(this.mode==='return')this.approach(h)
@@ -183,20 +205,22 @@ export class Mission {
       if(this.separated){
         this.stageTime+=h
         if(this.upperFuel>0){
-          this.upperFuel=Math.max(0,this.upperFuel-15800*h/(372*G))
-          this.upperVelocity.addScaledVector(tmp.copy(up).applyQuaternion(this.upperAttitude),15800*h/(120+this.upperFuel))
+          const impulse=this.orbitalThrust*1000*h
+          this.upperFuel=Math.max(0,this.upperFuel-impulse/(372*G))
+          this.upperVelocity.addScaledVector(tmp.copy(up).applyQuaternion(this.upperAttitude),impulse/(120+this.upperFuel))
         }
         this.upperVelocity.y-=h*G
         this.upper.addScaledVector(this.upperVelocity,h)
-      }else this.upper.copy(up).applyQuaternion(this.attitude).multiplyScalar(72.3).add(this.position)
+      }else this.upper.copy(up).applyQuaternion(this.attitude).multiplyScalar(this.vehicle.boosterHeight).add(this.position)
     }
   }
   private consume(dt:number){
-    this.fuel=Math.max(0,this.fuel-this.thrust*1000*dt/(350*G))
+    const flow=this.block4?26*this.thrust/this.vehicle.thrustMN:this.thrust*1000/(350*G)
+    this.fuel=Math.max(0,this.fuel-flow*dt)
   }
   private rotate(dt:number,pitch:number,roll:number){
     // Local attitude servo. Changing propellant distribution shifts the torque arm.
-    const gain=(this.com/60)*7
+    const gain=(this.com/this.initialCom)*7
     torque.set(pitch,0,roll).multiplyScalar(gain).addScaledVector(this.omega,-5)
     this.omega.addScaledVector(torque,dt)
     const speed=this.omega.length()
@@ -214,10 +238,11 @@ export class Mission {
       return
     }
     this.consume(dt)
-    const mass=dryMass+1000*this.fuel
-    this.com=60+11*(1-this.fuel*1000/propellant)
-    this.thrust=maxForce*(.88+.12*smooth(1,9,this.clock))/1e6
-    const pitch=-.19*smooth(400,1950,this.altitude)
+    const mass=1000*(this.vehicle.dryTonnes+this.fuel)
+    this.com=this.initialCom+(this.block4?13:11)*(1-this.fuel/this.vehicle.fuelTonnes)
+    const throttleLimit=this.block4?.065:.12
+    this.thrust=this.vehicle.thrustMN*(1-throttleLimit*(1-smooth(1,9,this.clock)))
+    const pitch=-.19*(this.block4?smooth(450,1970,this.position.y):smooth(400,1950,this.altitude))
     this.rotate(dt,pitch-2*this.attitude.x,-2*this.attitude.z)
     const rho=1.225*Math.exp(-this.altitude/8500)
     const drag=.5*rho*.39*63.62*this.velocity.length()
@@ -240,6 +265,7 @@ export class Mission {
     if(this.pinGap<=1e-7&&this.spread===0&&lateral<.2&&v.y<0&&v.y> -2){
       this.mode='caught'
       this.engines=this.thrust=this.gimbal=0
+      this.boosterGimbal.set(0,0)
       this.suspended(0)
     }
   }
@@ -247,25 +273,44 @@ export class Mission {
   private boosterDescent(dt:number){
     const p=this.position,v=this.velocity, mass=275000+this.fuel*1000
     const h=p.y-(this.targetRail-this.pin)
-    // The outboard corridor is held until the landing burn commits.
+    // V4 starts its offset approach much lower. Steer on the fins during
+    // the coast so the final three engines only need to trim the alignment.
     const gain=.48+.2*smooth(300,0,h)
     const ax=clamp((clamp(-p.x*gain,-14,14)-v.x)*1.35,-5,5)
     const az=clamp(((CATCH_Z-p.z)*gain-v.z)*1.35,-4,4)
-    if(p.y>1500){
-      v.y+=dt*10
+    const coast=p.y>(this.block4?600:1500)
+    if(coast){
+      v.y+=dt*(this.block4?49:10)
     }else{
-      this.engines=h>250?13:3
+      const cutoff=this.block4?260-(this.targetRail-this.pin):250
+      this.engines=h>cutoff?13:3
       // Outer loop: braking envelope at each engine transition. Inner loop:
       // track velocity with gravity and nominal deceleration feed-forward.
-      const braking=h>250?43.6:h>18?4.28:h>0?1:0
-      const rate=Math.sqrt(h>250?45**2+2*braking*(h-250):h>18?37.44+2*braking*(h-18):1.44+2*Math.max(0,h))
+      const braking=h>cutoff?(this.block4?68:43.6):h>18?4.28:h>0?1:0
+      const cutoffSpeedSq=this.block4?37.44+2*4.28*(cutoff-18):45**2
+      const rate=Math.sqrt(h>cutoff?cutoffSpeedSq+2*braking*(h-cutoff):h>18?37.44+2*braking*(h-18):1.44+2*Math.max(0,h))
       const error=-rate-v.y
       this.speedIntegral=clamp(this.speedIntegral+error*dt,-3,3)
-      const force=clamp((G+braking+error*3.8+.13*this.speedIntegral)*mass,0,this.engines*2452000)
-      this.thrust=force/1e6
+      const ay=G+braking+error*3.8+.13*this.speedIntegral
+      if(this.block4){
+        // Project the guidance vector into the engine frame, limit the
+        // gimbal cone and preserve vertical authority during lateral trim.
+        tmp.set(ax,ay,az).applyQuaternion(dq.copy(this.attitude).conjugate())
+        const angle=Math.min(15*DEG,Math.atan2(Math.hypot(tmp.x,tmp.z),tmp.y))
+        this.boosterGimbal.set(tmp.z,-tmp.x).setLength(angle)
+        tmp.copy(up).applyQuaternion(boosterTilt(this.boosterGimbal,dq)).applyQuaternion(this.attitude)
+        this.thrust=clamp(ay*mass/Math.max(.1,tmp.y)/1e6,0,this.engines*3)
+        v.addScaledVector(tmp,dt*this.thrust*1e6/mass)
+        v.y-=G*dt
+      }else{
+        const force=clamp(ay*mass,0,this.engines*2452000)
+        this.thrust=force/1e6
+        v.y+=dt*(force/mass-G)
+      }
       this.consume(dt)
-      v.y+=dt*(force/mass-G)
-      v.x+=dt*ax; v.z+=dt*az
+    }
+    if(this.block4||!coast){
+      if(coast||!this.block4){v.x+=dt*ax;v.z+=dt*az}
       this.rotate(dt,az*.026-2*this.attitude.x,-ax*.026-2*this.attitude.z)
     }
     p.addScaledVector(v,dt)
@@ -274,7 +319,7 @@ export class Mission {
   private shipDescent(dt:number){
     const t=this.flipTime+1e-9
     tmp.copy(this.upper)
-    this.pitch=shipApproach(this.returnTime,this.targetRail-this.pin,this.upper,this.upperAttitude,this.flaps)
+    this.pitch=shipApproach(this.returnTime,this.targetRail-this.pin,this.upper,this.upperAttitude,this.flaps,this.vehicle)
     if(dt){
       const elapsed=entrySeconds(this.returnTime)-entrySeconds(this.returnTime-dt)
       this.upperVelocity.subVectors(this.upper,tmp).divideScalar(elapsed)
@@ -292,7 +337,8 @@ export class Mission {
     this.caughtTime+=dt
     if(this.mode==='lowering')this.operationTime+=dt
     const t=this.caughtTime
-    const swing=(this.shipReturn?.008:.034)*Math.exp(-.45*t)*Math.sin(Math.sqrt(G/(this.shipReturn?20:35))*t)*(1-smooth(6,8,t))
+    const length=this.shipReturn?20:this.block4?38:35
+    const swing=(this.shipReturn?.008:.034)*Math.exp(-.45*t)*Math.sin(Math.sqrt(G/length)*t)*(1-smooth(6,8,t))
     this.pitch=swing/DEG
     this.orientation.setFromAxisAngle(tmp.set(1,0,0),swing)
     // Keep both bearings fixed in rail coordinates while the tail swings.

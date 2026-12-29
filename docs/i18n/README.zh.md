@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/github/stars/hey-simongrove/FeelStarship?style=for-the-badge&logo=github&color=0F172A&labelColor=1E293B" alt="GitHub Stars" />
   </a>
   <img src="https://img.shields.io/badge/%E6%9E%84%E5%BB%BA%E4%BA%A7%E7%89%A9-%E4%BB%85%20200%2B%20KB%20(GZIP)-0EA5E9?style=for-the-badge" alt="仅 200+ KB Gzip" />
-  <img src="https://img.shields.io/badge/%E6%98%9F%E8%88%B0%E5%9E%8B%E5%8F%B7-V3%20%E5%B7%B2%E4%B8%8A%E7%BA%BF%20%C2%B7%20V4%20%E5%BC%80%E5%8F%91%E4%B8%AD-6366F1?style=for-the-badge" alt="星舰 V3 已上线 · V4 开发中" />
+  <img src="https://img.shields.io/badge/%E6%98%9F%E8%88%B0%E5%9E%8B%E5%8F%B7-V3%20%C2%B7%20V4%20BETA-6366F1?style=for-the-badge" alt="星舰 V3 · V4 Beta" />
   <img src="https://img.shields.io/badge/%E5%88%9B%E4%BD%9C%E5%BC%95%E6%93%8E-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="由 GPT-6.3-Astra Ultra 创作" />
 </p>
 
@@ -42,7 +42,7 @@
   <tr>
     <td align="center" width="25%">
       <h3><code>200+ KB</code></h3>
-      <sub><b>极致单文件产物（Gzip 后）</b><br />仅约 236 KB · 零外部资源</sub>
+      <sub><b>极致单文件产物（Gzip 后）</b><br />仅约 270 KB · 零外部资源</sub>
     </td>
     <td align="center" width="25%">
       <h3><code>33 台猛禽</code></h3>
@@ -53,8 +53,8 @@
       <sub><b>发射塔「筷子」捕获</b><br />助推器捕获 + 星舰翻转复装</sub>
     </td>
     <td align="center" width="25%">
-      <h3><code>V3 → V4</code></h3>
-      <sub><b>星舰迭代路线</b><br />星舰 V3 已支持 · V4 即将推出</sub>
+      <h3><code>V3 / V4</code></h3>
+      <sub><b>选择星舰型号</b><br />默认 V3 · 可选 V4 Beta</sub>
     </td>
   </tr>
 </table>
@@ -65,7 +65,7 @@
 
 ## ⚡ 为什么这项技术如此硬核？
 
-你在截图中看到的一切——120 米高的不锈钢星舰 V3 组合体、带再生冷却通道与涡轮泵的 33 台猛禽发动机、含可用电梯与 35 段折返楼梯的发射塔、带双路实时监控画面的控制室、可进入探索的三层星舰舱室、体积探照光束、带马赫环的液氧甲烷火焰、动态环境反射、AgX 电影级色调映射以及按声速传播延迟计算的火箭轰鸣——全部由代码实时计算生成，最终构建产物**仅单个约 236 KB（gzip 压缩后 200+ KB）的独立 HTML 文件**。
+你在截图中看到的一切——124.4 米高的不锈钢星舰 V3 组合体、带再生冷却通道与涡轮泵的 33 台猛禽发动机、含可用电梯与 35 段折返楼梯的发射塔、带双路实时监控画面的控制室、可进入探索的三层星舰舱室、体积探照光束、带马赫环的液氧甲烷火焰、动态环境反射、AgX 电影级色调映射以及按声速传播延迟计算的火箭轰鸣——全部由代码实时计算生成，最终构建产物**为单个独立 HTML 文件，gzip 压缩后约 270 KB**。
 
 - **零外部 3D 模型（无 `.glb` / `.obj`）** — 每一根塔架桁架、压紧夹具、304L 不锈钢焊缝与隔热瓦均由 TypeScript 程序化构建。
 - **零外部贴图与音频文件** — PBR 金属质感、昼夜天空反射、界面图标与多声道发动机轰鸣全部实时合成。
@@ -74,15 +74,15 @@
 
 ---
 
-## 🛸 星舰型号支持与开发计划
+## 🛸 星舰型号选择
 
 | 星舰型号 | 当前状态 | 核心亮点 |
 | :--- | :---: | :--- |
-| **星舰 V3** | ![已上线](https://img.shields.io/badge/%E5%B7%B2%E4%B8%8A%E7%BA%BF-10B981?style=flat-square) | 完整支持超重助推器 + 星舰 V3 组合体、33 台猛禽发动机阵列、热分离环、二号发射台、OLIT-03 机械臂、三层星舰舱室、全流程发射与双级捕获复装 |
-| **星舰 V4** | ![开发中](https://img.shields.io/badge/%E5%BC%80%E5%8F%91%E4%B8%AD%20%C2%B7%20%E5%8D%B3%E5%B0%86%E6%8E%A8%E5%87%BA-F59E0B?style=flat-square) | 下一代星舰 V4 构型与全面升级——**正在紧锣密鼓开发中，即将推出！** |
+| **星舰 V3** | 默认 | 完整支持超重助推器 + 星舰 V3 组合体、33 台猛禽发动机阵列、热分离环、二号发射台、OLIT-03 机械臂、三层星舰舱室、全流程发射与双级捕获复装 |
+| **星舰 V4** | Beta | 全箭高 150 米（80 米助推器 + 70 米飞船），共 42 台猛禽 4 发动机（33 + 9），一级峰值推力 99 MN，配备 190 米发射塔，支持双级捕获与复装 |
 
 > [!TIP]
-> **觉得这个 200+ KB 的星舰世界很震撼？** 欢迎点击右上角 **⭐ Star** 支持项目，**星舰 V4** 上线第一时间获取动态！
+> 本地版开始页默认选中 **V3**，也可以手动切换到 **V4 Beta**。进入游戏后，发射台上只显示你选中的一台星舰，等待你启动发射倒计时。
 
 ---
 
@@ -93,7 +93,7 @@
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="33 台猛禽发动机夜间点火起飞" width="100%" />
       <h4>🔥 33 台猛禽点火与全流程发射</h4>
-      <p>按下 <code>2</code> 启动 5 秒倒计时。T−3.5 秒水冷导流自动喷涌，T−2.5 秒起内、中、外三圈 33 台猛禽分批点火，超过 77 MN 推力托举星舰 V3 冲破被火光照亮的漫天蒸汽云，完成热分离爬升。</p>
+      <p>按 <code>2</code> 开始倒计时。V3 倒数 5 秒，在 T−3.5 秒启动水冷导流。V4 倒数 15 秒，在 T−6 秒启动水冷导流。两款星舰都从 T−2.5 秒开始分三圈依次点燃 33 台一级发动机。</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="机械臂筷子空中捕获星舰" width="100%" />
@@ -105,24 +105,24 @@
     <td width="50%" valign="top">
       <img src="../images/control-bunker.jpg" alt="发射控制室实景" width="100%" />
       <h4>🎛️ 坐镇防爆发射控制室</h4>
-      <p>第一人称走入控制室，隔着防爆玻璃直面夜间发射台。控制台配备双路实时 WebGL 监控画面、33 通道发动机遥测屏，以及 6 枚可瞄准按下的实体发光操作键（按 <code>E</code> 交互）。</p>
+      <p>透过防爆玻璃和双路实时监控观察发射台。V4 的遥测屏显示全部 42 台发动机的状态。瞄准控制台上的 6 枚实体按键之一，按 <code>E</code> 操作。</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/raptor-closeup.jpg" alt="猛禽发动机喷管与涡轮泵特写" width="100%" />
-      <h4>🔬 13 个专业机位近距离检视硬件</h4>
-      <p>随时切换猛禽喷管与涡轮泵、压紧夹具、栅格翼与捕获销、热分离环、304L 不锈钢蒙皮、捕获导轨特写、箭载视角与侧翼长焦，滚轮放大细品每一处工业细节。</p>
+      <h4>🔬 15 个专业机位近距离检视硬件</h4>
+      <p>打开「机位」里的「二级发动机阵列」，可以看到 V4 中央的 3 台海平面猛禽和外围的 6 台真空猛禽。15 个机位还可近看六边形隔热瓦、栅格翼、热分离环、压紧夹具和捕获导轨。</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="../images/ground-walk.jpg" alt="第一人称地面仰望星舰" width="100%" />
       <h4>🚶 1:1 真实比例漫步星舰基地</h4>
-      <p>站在发射台正下方，穿过液氧白雾仰望 120 米高的钢铁巨兽。乘坐 OLIT-03 塔底升降梯直达 L0–L3（或徒步攀登 35 段塔内折返楼梯），俯瞰整个博卡奇卡发射场。</p>
+      <p>走到发射台下方仰望星舰，或乘电梯从 L0 直达 L3。喜欢徒步登塔，也可以沿折返楼梯向上爬，V3 有 35 段，V4 有 47 段。</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/starship-cabin.jpg" alt="星舰三层内部舱室" width="100%" />
       <h4>🧑‍🚀 登舰探索三层星舰舱室</h4>
-      <p>从 124 米高的 L2 登舰栈桥走向圆形气闸舱门，按 <code>E</code> 开启舱门步入星舰内部。沿中央梯井上下穿梭三层甲板，透过全景舷窗近距离凝视塔架机械臂。</p>
+      <p>从 L2 登舰栈桥走向气闸门，V3 的栈桥高 124 米，V4 高 150 米。按 <code>E</code> 开门登舰，沿中央爬梯上下穿梭三层甲板，透过全景舷窗俯瞰发射场。</p>
     </td>
   </tr>
 </table>
@@ -139,7 +139,7 @@
 | 按键 | 功能 | 按键 | 功能 |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | 启闭水冷导流系统 | <kbd>N</kbd> / <kbd>C</kbd> | 昼夜切换 · 隐藏 / 显示界面 |
-| <kbd>2</kbd> | 启动 5 秒发射倒计时 | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 第一人称步行与奔跑 |
+| <kbd>2</kbd> | 发射倒计时（V3 5 秒 / V4 15 秒） | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 第一人称步行与奔跑 |
 | <kbd>3</kbd> | 切换双路监控机位 | <kbd>Space</kbd> / <kbd>Q</kbd> | 跳跃 · 舱内爬梯上行 / 下行 |
 | <kbd>4</kbd> | 回收超重助推器 | <kbd>E</kbd> | 操作控制台按键 / 开关气闸门 / 乘梯 |
 | <kbd>B</kbd> | 星舰主体再入与捕获 | <kbd>V</kbd> / <kbd>Esc</kbd> | 锁定鼠标第一人称 · 恢复拖动视角 |
@@ -152,9 +152,12 @@
 
 | 回收目标 | 导轨标高 | 接触瞬间净空 | 稳定悬吊净空 |
 | :--- | :---: | :---: | :---: |
-| **超重助推器** | 92 m | 距发射台 11.8 m | 11.45 m |
-| **星舰主体（空台）** | 85 m | 距发射台 25.5 m | 25.15 m |
-| **星舰主体（助推器已就位复装）** | 136 m | 距热分离环 4.2 m | 3.85 m |
+| **V3 · 超重助推器** | 92 m | 距发射台 11.8 m | 11.45 m |
+| **V3 · 飞船（空台）** | 85 m | 距发射台 25.5 m | 25.15 m |
+| **V3 · 飞船（复装）** | 136 m | 距热分离环 4.2 m | 3.85 m |
+| **V4 · 超重助推器** | 100 m | 距发射台 12.3 m | 11.95 m |
+| **V4 · 飞船（空台）** | 102 m | 距发射台 25.5 m | 25.15 m |
+| **V4 · 飞船（复装）** | 162 m | 距热分离环 5.5 m | 5.15 m |
 
 - **导轨液压缓冲**：接触后约 0.4 秒达到最大压缩量（助推器 0.8 m / 星舰 0.6 m），随后回弹至 0.35 m 静载压缩。
 - **渲染管线**：预计算昼夜环境反射、动态塔架与场坪倒影、深度估算环境遮蔽、高光扩散、AgX 色调映射以及静止机位多帧时间抗锯齿累积。
@@ -180,7 +183,7 @@ npm run dev       # 启动本地开发服务
 ```bash
 npm run check     # TypeScript 类型检查
 npm test          # 飞行、捕获、交互与渲染测试
-npm run build     # 生成仅约 236 KB（gzip 后）的单文件 dist/index.html
+npm run build     # 生成仅约 270 KB（gzip 后）的单文件 dist/index.html
 ```
 
 ---
@@ -217,6 +220,6 @@ npm run build     # 生成仅约 236 KB（gzip 后）的单文件 dist/index.htm
 
 <br /><br />
 
-<sub>如果 FeelStarship 让你起了一身鸡皮疙瘩，欢迎在 <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> 点一颗 <b>⭐ Star</b> — 星舰 V4 正在路上！</sub>
+<sub>如果 FeelStarship 让你起了一身鸡皮疙瘩，欢迎在 <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> 点一颗 <b>⭐ Star</b>。</sub>
 
 </div>

@@ -2,7 +2,7 @@ import { Color, Group, HalfFloatType, LinearMipmapLinearFilter, OrthographicCame
 
 // Two orthogonal projections share the main scene's lighting. The elevation
 // follows the carriage, while the plan tracks the pad and its contact shadows.
-export function towerReflection(renderer:WebGLRenderer,scene:Scene,root:Group) {
+export function towerReflection(renderer:WebGLRenderer,scene:Scene,root?:Group) {
   const format={
     type:renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType,
     generateMipmaps:true,minFilter:LinearMipmapLinearFilter,
@@ -18,19 +18,25 @@ export function towerReflection(renderer:WebGLRenderer,scene:Scene,root:Group) {
   down.position.set(0,38,0)
   down.rotation.x=-Math.PI/2
   down.layers.set(4)
-  root.traverse(obj=>obj.layers.enable(3))
+  root?.traverse(obj=>obj.layers.enable(3))
   // Called after the site is built and before adding the vehicle. Keeping
   // the ship off both layers also prevents a render-target feedback loop.
   scene.traverse(obj=>{
     obj.layers.enable(4)
     if('isLight' in obj)obj.layers.enable(3)
   })
-  root.traverse(obj=>obj.layers.enable(4))
+  root?.traverse(obj=>obj.layers.enable(4))
   const old=new Color()
   let state=-1,refresh=0,wasMoving=false,first=true,groundDirty=true
   function invalidate(){
     state=-1
     first=true
+  }
+  function setHeight(height:number){
+    front.position.y=front.top=height/2
+    front.bottom=-height/2
+    front.updateProjectionMatrix()
+    invalidate()
   }
   function update(night:number,time:number,moved:boolean,padChanged:boolean){
     const active=moved||padChanged
@@ -61,5 +67,5 @@ export function towerReflection(renderer:WebGLRenderer,scene:Scene,root:Group) {
     wasMoving=active
     refresh=time+.24
   }
-  return {texture:elevation.texture,apron:ground.texture,update,invalidate}
+  return {texture:elevation.texture,apron:ground.texture,update,invalidate,setHeight}
 }

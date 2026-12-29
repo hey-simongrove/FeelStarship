@@ -1,9 +1,10 @@
 import { Euler, Vector3 } from 'three'
 import { STAND } from './recovery'
 import { cargo, terrainHeight } from './terrain'
+import { launchSite, type LaunchSite } from './launchSite'
+import { V3, type Vehicle } from './vehicle'
 
-export const stops=[0,20,124,132]
-const rise=132/35
+export const stops=launchSite(V3).stops
 const bound=(v:number,a:number,b:number)=>Math.min(b,Math.max(a,v))
 const approach=(a:number,b:number,s:number)=>a+bound(b-a,-s,s)
 function rectangle(x:number,z:number,l:number,r:number,a:number,b:number){return x>=l && x<=r && z>=a && z<=b}
@@ -13,6 +14,13 @@ function overlaps(x:number,z:number,cx:number,cz:number,halfX:number,halfZ:numbe
   return dx*dx+dz*dz<.31*.31
 }
 export class Walker {
+  private readonly site:LaunchSite
+  readonly stops:number[]
+  constructor(readonly vehicle:Vehicle=V3) {
+    this.site=launchSite(vehicle)
+    this.stops=this.site.stops
+    this.deck=vehicle.deckY
+  }
   transferStand=false
   feet=new Vector3()
   view=new Euler(0,0,0,'YXZ')
@@ -33,16 +41,16 @@ export class Walker {
   ladder=false
   private nextStep=2.7
   private jumpHeld=false
-  private deck=122.5
+  private deck:number
   dragX=0
   dragZ=0
   get inside(){
     const {x,y,z}=this.feet
-    return y>121.6&&Math.hypot(x,z)<4.49
+    return y>this.vehicle.deckY-.9&&Math.hypot(x,z)<4.49
   }
   get inBunker(){
     const {x,z}=this.feet
-    return Math.abs(x)<8.15&&Math.abs(z-260)<5.25
+    return Math.abs(x)<8.15&&Math.abs(z-this.vehicle.bunkerZ)<5.25
   }
   get inLift(){
     const {x,y,z}=this.feet
@@ -50,19 +58,23 @@ export class Walker {
   }
   get nearLift(){
     const {x,y,z}=this.feet
-    return stops.some(h=>Math.abs(y-h)<.9)&& Math.hypot(x+2.15,z+13.86)<3.2
+    return this.stops.some(h=>Math.abs(y-h)<.9)&& Math.hypot(x+2.15,z+13.86)<3.2
   }
   get nearDoor(){
-    return Math.hypot(this.feet.x,this.feet.z-265)<3.25
+    return Math.hypot(this.feet.x,this.feet.z-this.vehicle.bunkerZ-5)<3.25
   }
   get nearHatch(){
-    return Math.hypot(this.feet.x,this.feet.z+4.46,this.feet.y-124)<3.48
+    return Math.hypot(this.feet.x,this.feet.z+4.46,this.feet.y-this.vehicle.bridgeY)<3.48
   }
   get nearLadder(){
     return this.inside&&Math.hypot(this.feet.x,this.feet.z)<1.42
   }
   get walkingSurface() {
-    return this.inside?'hull':this.inBunker?'concrete':this.feet.y>10||this.feet.y<-.6||this.inLift?'grating':Math.hypot(this.feet.x,this.feet.z)<85?'concrete':'sand'
+    const {x,y,z}=this.feet
+    if(this.inside)return 'hull'
+    if(this.inBunker)return 'concrete'
+    if(y>10||y<-.6||this.inLift)return 'grating'
+    return Math.hypot(x,z)<85?'concrete':'sand'
   }
   place(eye:Vector3,at:Vector3){
     this.feet.copy(eye); this.feet.y-=1.7
@@ -70,7 +82,8 @@ export class Walker {
     this.view.set(Math.asin(d.y),Math.atan2(-d.x,-d.z),0)
     this.vertical=this.stride=this.moving=this.landing=0
     this.ladder=this.riding=false
-    this.deck=!this.inside?122.5:eye.y>131?130.9:eye.y>128?126.7:122.5
+    const {deckY,deckSpacing}=this.vehicle
+    this.deck=deckY+(this.inside?deckSpacing*bound(Math.round((this.feet.y-deckY)/deckSpacing),0,2):0)
     this.grounded=true
     this.nextStep=2.7
     this.clear()
@@ -82,12 +95,12 @@ export class Walker {
   }
   call(){
     if(this.liftSpeed!==0)return
-    this.target=stops.reduce((a,b)=>Math.abs(a-this.feet.y)<Math.abs(b-this.feet.y)?a:b)
+    this.target=this.stops.reduce((a,b)=>Math.abs(a-this.feet.y)<Math.abs(b-this.feet.y)?a:b)
     this.riding=false
   }
   ride(floor:number){
     if(!this.inLift||this.liftSpeed!==0)return
-    this.target=stops[floor]
+    this.target=this.stops[floor]
     this.riding=this.elevator!==this.target
   }
   mechanical(dt:number){
@@ -95,7 +108,7 @@ export class Walker {
     this.door=approach(this.door,this.doorTarget,dt*1.12)
     const gap=this.target-this.elevator
     if(gap===0)return false
-    const v=Math.sign(gap)*Math.min(8,Math.sqrt(Math.abs(gap)*14))
+    const v=Math.sign(gap)*Math.min(this.site.v4?10:8,Math.sqrt(Math.abs(gap)*14))
     this.liftSpeed=approach(this.liftSpeed,v,dt*7)
     this.elevator=approach(this.elevator,this.target,Math.abs(this.liftSpeed)*dt)
     if(this.riding){
@@ -112,20 +125,23 @@ export class Walker {
   // Capsule sweeps are split by horizontal axis and substepped. Returning
   // -Infinity means no supporting floor, +Infinity means an impassable wall.
   floor(x:number,z:number,y:number,secured:boolean){
+    const {bridgeY,roofY,bunkerY,bunkerZ}=this.vehicle
+    const {stairIndex,stairY,flights,landings,trenchX,trenchZ}=this.site
     const rect=(l:number,r:number,a:number,b:number)=>rectangle(x,z,l,r,a,b)
-    if(y>120 && !secured){
-      if(y>129.4&&(rect(4,18.17,-15.09,-13.36)||rect(16.43,18.17,-14.7,11.25)||rect(2.32,18.17,9.55,11.25)))return 132
+    if(y>bridgeY-4 && !secured){
+      if(y>roofY-2.6&&(rect(4,18.17,-15.09,-13.36)||rect(16.43,18.17,-14.7,11.25)||rect(2.32,18.17,9.55,11.25)))return roofY
       if(Math.hypot(x,z)<4.68&&z> -4.61){
-        if(z< -3.54&&Math.abs(x)<.85&&y<126){
+        const ramp=bridgeY-(bridgeY-this.vehicle.deckY)*bound((z+4.4)/3,0,1)
+        if(z< -3.54&&Math.abs(x)<.85&&y<bridgeY+2){
           if(this.hatch<.8&&z< -3.93)return Infinity
-          return 124-1.5*bound((z+4.4)/3,0,1)
+          return ramp
         }
         if(Math.hypot(x,z)>3.68)return Infinity
-        if(y<125.5&&z< -1.4&&Math.abs(x)<1.04)return 124-1.5*bound((z+4.4)/3,0,1)
+        if(y<bridgeY+1.5&&z< -1.4&&Math.abs(x)<1.04)return ramp
         return this.deck
       }
-      if(y<126.2&&rect(-.91,.91,-13.1,-4.53)){
-        return this.hatch<.8&&z> -4.86?Infinity:124
+      if(y<bridgeY+2.2&&rect(-.91,.91,-13.1,-4.53)){
+        return this.hatch<.8&&z> -4.86?Infinity:bridgeY
       }
     }
     if(rect(-5.53,5.53,-24.4,-12.62)){
@@ -136,42 +152,45 @@ export class Walker {
       if(z<=-19.29&&z>=-22.98){
         if(Math.abs(x)>=2.57 && Math.abs(x)<4.45){
           const odd=x>0?1:0
-          const k=bound(Math.round((y/rise-odd)/2)*2+odd,0,35)
-          return k*rise
+          const k=bound(Math.round((stairIndex(y)-odd)/2)*2+odd,0,flights)
+          return stairY(k)
         }
         if(Math.abs(x)<2.57){
           const lane=z< -21.1?0:1
           const t=.5+x*(lane===0?1:-1)/5.2
-          const k=Math.round((y/rise-t-lane)*.5)*2+lane
-          if(k>=0&&k<35)return (k+t)*rise
+          const k=Math.round((stairIndex(y)-t-lane)*.5)*2+lane
+          if(k>=0&&k<flights)return stairY(k+t)
         }
       }
-      for(const [h,k] of [[20,5],[124,33],[132,35]]){
-        if(Math.abs(y-h)<2.06&&rect(2.58,4.45,-19.36,-17.05))return h+(k*rise-h)*(-17.05-z)/2.31
+      for(let i=1;i<this.stops.length;i++){
+        const h=this.stops[i],k=landings[i],side=k%2?x:-x
+        if(Math.abs(y-h)<2.06&&rectangle(side,z,2.58,4.45,-19.36,-17.05))return h+(stairY(k)-h)*(-17.05-z)/2.31
         if(y>=h-.36&&y<h+2.16&&z> -19.24)return h
       }
     }
     if(y>18&&y<22&&rect(-10.8,10.8,-11,10.8)&&Math.hypot(x,z)>5.05)return 20
     if(y>18&&y<22&&rect(-.91,.91,-12.7,-10.9))return 20
     if(y>10&&Math.hypot(x,z)<85)return -Infinity
-    if(Math.abs(z-260)<5.29&&Math.abs(x)<8.3){
-      if(z>264.48&&Math.abs(x)<.92&&this.door>.81)return 6
-      if(Math.abs(x)>7.38||z<255.56||z>264.51)return Infinity
-      if(Math.abs(x)<6.83&&z<257.51)return Infinity
-      return 6
+    const bz=z-bunkerZ
+    if(Math.abs(bz)<5.29&&Math.abs(x)<(this.site.v4?9.16:8.3)){
+      if(bz>4.48&&Math.abs(x)<.92&&this.door>.81)return bunkerY
+      if(Math.abs(x)>7.38||bz< -4.44||bz>4.51)return Infinity
+      if(Math.abs(x)<6.83&&bz< -2.49)return Infinity
+      return bunkerY
     }
     if(Math.abs(x)>980||Math.abs(z)>980)return Infinity
     if(this.transferStand&&Math.hypot(x,z-STAND.z)<5.3)return Infinity
-    if(Math.abs(x)<35&&Math.abs(z)<7){
+    if(Math.abs(x)<trenchX&&Math.abs(z)<trenchZ){
       if(Math.abs(x)<8.7)return -1.27-.77*Math.abs(x)
-      return Math.max(-8,(Math.abs(x)-35)*.5)
+      return Math.max(-8,(Math.abs(x)-trenchX)*.5)
     }
     if(rect(-35.3,-20.7,-19.3,-8.7))return Infinity
-    if(rect(-128.4,-101.6,-47.8,-18.3)){
-      for(const cz of [-45,-37,-29,-21])if(Math.abs(z-cz)<2.87)return Infinity
-    }
-    if(rect(-115,-96,-76,-47)){
-      for(const [cx,offset] of [[-110,-72],[-100,-69]])for(let i=0;i<3;i++)if(Math.hypot(x-cx,z-offset-9*i)<3.4)return Infinity
+    const {farmX,farmZ,farmWidth,farmDepth,verticalTanks,horizontalTanks,v4}=this.site
+    if(Math.abs(x-farmX)<farmWidth/2&&Math.abs(z-farmZ)<farmDepth/2){
+      for(const tank of horizontalTanks)
+        if(Math.abs(z-tank.z)<2.87&&Math.abs(x-tank.x)<(v4?14.4:13.4))return Infinity
+      for(const tank of verticalTanks)
+        if(Math.hypot(x-tank.x,z-tank.z)<3.4)return Infinity
     }
     if(Math.abs(x)<76&&Math.abs(z)<62){
       for(const [cx,cz] of columns)if(overlaps(x,z,cx,cz,.72,.72))return Infinity
@@ -180,7 +199,7 @@ export class Walker {
         for(const block of cargo)if(overlaps(x,z,block.x,block.z,4.47,1.4))return Infinity
       }
     }
-    return terrainHeight(x,z)
+    return terrainHeight(x,z,this.vehicle)
   }
   advance(dt:number,secured:boolean){
     if(this.riding||dt===0)return false
@@ -199,8 +218,9 @@ export class Walker {
     if(this.nearLadder&&climb){
       this.ladder=true
       f.x=approach(f.x,0,dt*2.5);f.z=approach(f.z,0,dt*2.5)
-      f.y=bound(f.y+climb*dt*2.62,122.5,130.9)
-      this.deck=122.5+4.2*Math.round((f.y-122.5)/4.2)
+      const {deckY,deckSpacing}=this.vehicle
+      f.y=bound(f.y+climb*dt*2.62,deckY,deckY+2*deckSpacing)
+      this.deck=deckY+deckSpacing*Math.round((f.y-deckY)/deckSpacing)
       this.vertical=0;this.jumpHeld=jump
       this.moving=1
       return false

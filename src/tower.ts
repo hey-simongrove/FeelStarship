@@ -7,6 +7,8 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import { BEARING_HEIGHT, STAND } from './recovery'
+import { launchSite, type LaunchSite } from './launchSite'
+import { V3, type Vehicle } from './vehicle'
 
 type Point = [number, number, number]
 export type LampHalo = [x:number,y:number,z:number,size:number,colour:number]
@@ -65,6 +67,7 @@ function blankParts(): Record<Primitive, Part[]> {
   return {box:[],tube:[],drum:[],dome:[],grate:[],nut:[],gusset:[]}
 }
 class Kit {
+  constructor(readonly site:LaunchSite){}
   parts = blankParts()
   readonly lamps:LampHalo[]=[]
   frame?: Frame
@@ -154,6 +157,7 @@ class Kit {
     }
   }
   build(root: Group, surface: MeshStandardMaterial, grating: MeshStandardMaterial) {
+    const {vehicle:{roofY},farmX,farmZ,farmWidth,farmDepth}=this.site
     const triangle=new Shape()
     triangle.moveTo(0,0);triangle.lineTo(1,0);triangle.lineTo(0,1);triangle.closePath()
     const round=new CylinderGeometry(1,1,1,24),distant=new CylinderGeometry(1,1,1,12)
@@ -179,8 +183,8 @@ class Kit {
         const position=new Vector3(),near=round.index!.count,far=distant.index!.count
         const profile=(camera:Camera)=>{
           const p=camera.getWorldPosition(position)
-          const site=Math.hypot(Math.max(0,Math.abs(p.x)-14),Math.max(0,-p.y,p.y-137),Math.max(0,-p.z-26,p.z-24))
-          const farm=Math.hypot(Math.max(0,Math.abs(p.x+113)-30),Math.max(0,-p.y,p.y-25),Math.max(0,Math.abs(p.z+44)-32))
+          const site=Math.hypot(Math.max(0,Math.abs(p.x)-14),Math.max(0,-p.y,p.y-roofY-5),Math.max(0,-p.z-26,p.z-24))
+          const farm=Math.hypot(Math.max(0,Math.abs(p.x-farmX)-farmWidth/2),Math.max(0,-p.y,p.y-26),Math.max(0,Math.abs(p.z-farmZ)-farmDepth/2))
           if(Math.min(site,farm)>58*camera.projectionMatrix.elements[5])geometry.setDrawRange(near,far)
           else geometry.setDrawRange(0,near)
         }
@@ -194,7 +198,7 @@ class Kit {
         const count=mesh.count
         mesh.onBeforeRender=(_r,_s,camera)=>{
           const p=camera.position
-          const distance=Math.hypot(p.x,Math.max(0,-p.y,p.y-136),Math.max(0,-p.z-25,p.z-19))
+          const distance=Math.hypot(p.x,Math.max(0,-p.y,p.y-roofY-4),Math.max(0,-p.z-25,p.z-19))
           mesh.count=distance>44*camera.projectionMatrix.elements[5]?0:count
         }
         mesh.onAfterRender=()=>{mesh.count=count}
@@ -209,11 +213,12 @@ class Kit {
         }
       }
       let index = 0
+      const section=key==='box'?16:key==='drum'||key==='tube'||key==='nut'?32:0
       function init(part: Part) {
         mesh.setColorAt(index, new Color(part.color))
         // Keep a stable mill-batch offset in the fractional part. It moves
         // with the individual member, including the telescoping assemblies.
-        param[index] = part.surface+(key==='box'?16:0)+((index*137)%251)/640
+        param[index] = part.surface+section+((index*137)%251)/640
         mesh.setMatrixAt(index++, part.transform)
       }
       fixed.forEach(init)
@@ -232,7 +237,7 @@ class Kit {
       if (animated.size) {
         mesh.instanceMatrix.setUsage(DynamicDrawUsage)
         mesh.computeBoundingSphere()
-        mesh.boundingSphere!.union(new Sphere(new Vector3(0,72,-4),83))
+        mesh.boundingSphere!.union(new Sphere(new Vector3(0,roofY/2,-4),roofY/2+17))
       }
       geometry.setAttribute('surfaceId',new InstancedBufferAttribute(param,1))
       root.add(mesh)
@@ -241,57 +246,82 @@ class Kit {
   }
 }
 
-function materials(t: TextureSet) {
+// Convert a height field in metres to a normal in the shaded surface's
+// tangent plane. This also works on rotated steelwork and the circular bore.
+const surfaceRelief=`
+  vec3 withRelief(vec3 n,vec3 point,float h){
+    vec3 dx=dFdx(point),dy=dFdy(point);
+    vec3 tx=cross(dy,n),ty=cross(n,dx);
+    vec3 slope=(tx*dFdx(h)+ty*dFdy(h))/max(1e-10,abs(dot(tx,dx)));
+    return normalize(n-slope*min(1.,.82/max(.001,length(slope))));
+  }
+`
+
+function materials(t: TextureSet,site:LaunchSite) {
   const night = {value:0}, wet = {value:0}
   const armPose={value:new Vector4()}
   const metal = new MeshStandardMaterial({roughness:.62,metalness:.36})
   metal.onBeforeCompile = s => {
     Object.assign(s.uniforms, {
       uNight: night, uWetness: wet, uOxide: {value:t.rust},
-      uConcrete: {value:t.concrete}, uScorch: {value:t.scorch}, uArm:armPose
+      uConcrete: {value:t.concrete}, uScorch: {value:t.scorch}, uArm:armPose,
+      uBay:{value:site.bayHeight},uService:{value:site.sqdY},
     })
-    const workVaryings='varying vec4 vWork; varying vec3 vMember, vEnvelope;\n'
+    const workVaryings='varying vec4 vWork; varying vec3 vMember, vEnvelope, vPanel;\n'
     s.vertexShader = 'attribute float surfaceId; '+workVaryings+s.vertexShader
       .replace('#include <begin_vertex>',`#include <begin_vertex>
         vEnvelope=.5*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
         vMember=position*2.*vEnvelope;
+        // Unroll the barrel in metres. Planar projections used to leave
+        // four visible changes of direction around every tank and piston.
+        vec3 face=abs(normal);
+        bool cap=face.y>max(face.x,face.z);
+        vec2 panel=cap?vMember.xz:(face.x>face.z?vMember.zy:vMember.xy);
+        if(surfaceId>=32.&&!cap)panel.x=uv.x*12.5663706*vEnvelope.x;
+        vPanel=vec3(panel,cap?1.:0.);
         vWork=vec4((instanceMatrix*vec4(position,1.)).xyz,surfaceId);`)
     s.fragmentShader = workVaryings+`
-      uniform float uNight, uWetness;
+      uniform float uNight, uWetness, uBay, uService;
       uniform vec4 uArm;
       uniform sampler2D uOxide, uConcrete, uScorch;
+      ${surfaceRelief}
       // Faded, band-limited line coverage. All dimensions are in metres.
       float joint(float d,float width,float aa){
         return (1.-smoothstep(.24*width,width+.5*aa,d))*min(1.,2.*width/max(.0001,aa));
       }
-      float flood(vec3 delta,vec3 n){
+      float flood(vec3 delta,vec3 n,vec3 reflected,float gloss){
         float d2=dot(delta,delta);
         vec3 toLight=delta*inversesqrt(d2+.001);
-        return (.13+.87*max(0.,dot(toLight,n)))*smoothstep(-.02,.82,toLight.y)
+        float glint=gloss*exp2(54.*(dot(toLight,reflected)-1.));
+        return (.13+.87*max(0.,dot(toLight,n))+2.6*glint)*smoothstep(-.02,.82,toLight.y)
           *(1.-smoothstep(14.,49.,d2))/(1.+.47*d2);
       }
     `+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 p=vWork.xyz;
       int coating=int(mod(floor(vWork.w+0.5),16.));
       float batch=fract(vWork.w+.002)*2.5;
-      vec3 faceArea=abs(cross(dFdx(vMember),dFdy(vMember)));
-      bool horizontal=faceArea.y>max(faceArea.x,faceArea.z);
-      vec2 coords=horizontal?vMember.xz:(faceArea.x>faceArea.z?vMember.zy:vMember.xy);
+      bool horizontal=vPanel.z>.5;
+      vec2 coords=vPanel.xy;
+      vec2 footprint=max(fwidth(coords),vec2(.0001));
+      float resolution=max(footprint.x,footprint.y);
+      float closeUp=1.-smoothstep(.014,.105,resolution);
       vec2 uvWork=coords+batch*vec2(4.17,7.83);
-      vec2 erosion=texture2D(uOxide,uvWork*vec2(.48,.069)).rg;
-      vec2 micro=texture2D(uOxide,uvWork*9.3).gb;
-      vec2 spangle=texture2D(uOxide,uvWork*1.55).rb;
-      float closeUp=1.-smoothstep(14.,64.,length(vViewPosition));
+      vec3 erosion=texture2D(uOxide,uvWork*vec2(.48,.069)).rgb;
+      vec3 micro=texture2D(uOxide,uvWork*9.3).rgb;
+      vec3 spangle=texture2D(uOxide,uvWork*1.55).rgb;
       // On a box one margin is zero, the next smallest is the distance
       // to the nearest arris in metres. Keep edge reflections subpixel-safe.
       vec3 margin=max(vec3(0.),vEnvelope-abs(vMember));
       float arris=max(min(margin.x,margin.y),min(max(margin.x,margin.y),margin.z));
-      vec2 edgeGrad=vec2(dFdx(arris),dFdy(arris));
-      float pixel=max(length(edgeGrad),.0001);
+      float pixel=max(fwidth(arris),.0001);
       float radius=clamp(min(vEnvelope.x,min(vEnvelope.y,vEnvelope.z))*.21,.0015,.015);
-      float bevel=step(15.,vWork.w)*joint(arris,radius,pixel);
-      float wear=bevel*closeUp*(.32+.65*smoothstep(.29,.59,spangle.g));
-      float splash=uWetness*(1.-smoothstep(9.,14.,max(abs(p.x),abs(p.z))))*(1.-smoothstep(10.,20.,p.y));
+      float boxFace=step(15.5,vWork.w)-step(31.5,vWork.w);
+      float bevel=boxFace*joint(arris,radius,pixel);
+      float wear=bevel*closeUp*(.28+.71*smoothstep(.27,.59,spangle.b+.22*micro.r));
+      float sleeve=max(0.,vEnvelope.y-abs(vMember.y));
+      float jointZone=(1.-vPanel.z)*(1.-smoothstep(.012,.11,sleeve))*smoothstep(.1,.41,vEnvelope.y);
+      float splash=uWetness*(1.-smoothstep(9.,14.,max(abs(p.x),abs(p.z))+.84*(erosion.b-.47)))
+        *(1.-smoothstep(9.,20.,p.y+2.3*(spangle.b-.47)));
       float grain=texture2D(uConcrete,uvWork*.13).r;
       vec2 relative=abs(p.xz-vec2(0.,-18.5));
       float wall=max(relative.x,relative.y);
@@ -300,66 +330,98 @@ function materials(t: TextureSet) {
       arm.xz=mat2(uArm.w,uArm.z,-uArm.z,uArm.w)*arm.xz;
       float underArm=(1.-smoothstep(.56,1.85,abs(arm.x)))*smoothstep(-6.,-.6,arm.y)
         *(1.-smoothstep(-.53,.02,arm.y))*step(0.,arm.z)*step(arm.z,29.);
-      float interiorOcclusion=1.-.42*insideSteel-.32*underArm;
+      float interiorOcclusion=(1.-.42*insideSteel-.32*underArm)*(1.-.23*jointZone);
       float damage=0.;
-      float relief=0.;
+      float relief=0.,film=0.;
       float soot=(1.-smoothstep(4.65,8.69,length(p.xz)))*(1.-smoothstep(22.7,24.,p.y));
       if(coating==0){
-        damage=smoothstep(.172,.46,erosion.r+.12*spangle.r)*(.32+.26*(1.-smoothstep(0.,25.,p.y)));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.126,.047,.016),damage);
-        diffuseColor.rgb*=(.38+.39*grain+.56*erosion.g+.2*batch)*interiorOcclusion;
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.36,.38),wear*(.14+spangle.g*.57));
-        diffuseColor.rgb*=1.-soot*(.13+.6*damage);
+        // Rust blooms first at the ends of members and at broken edges.
+        // Keep the exposed primer wider than the dark oxide core.
+        float weather=erosion.r+.31*spangle.r+.11*micro.r+.13*jointZone+.08*wear;
+        float bloom=smoothstep(.16,.4,weather);
+        damage=smoothstep(.26,.5,weather)*(.47+.32*(1.-smoothstep(0.,25.,p.y)));
+        diffuseColor.rgb*=(.49+.28*grain+.45*erosion.b+.17*(batch-.5))*interiorOcclusion;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.184,.099,.049),.22*bloom);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.10,.036,.014),damage);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.36,.38),wear*(.12+spangle.b*.62));
+        diffuseColor.rgb*=1.-soot*(.14+.48*damage);
+        relief=.00024*bloom-.00047*damage;
+        film=.58*splash;
       }else if(coating==1){
-        float mottling=smoothstep(.33,.57,micro.y);
-        diffuseColor.rgb*=(.78+.49*erosion.g+.12*batch)*interiorOcclusion;
-        diffuseColor.rgb*=1.+closeUp*(.38*(micro.x-.33)+.11*(mottling-.5)+.23*(spangle.g-.47));
+        float mottling=smoothstep(.33,.57,micro.b);
+        diffuseColor.rgb*=(.75+.45*erosion.b+.12*batch)*interiorOcclusion;
+        diffuseColor.rgb*=1.+closeUp*(.32*(micro.g-.33)+.105*(mottling-.5)+.23*(spangle.b-.47));
         diffuseColor.rgb*=1.+wear*.27;
-        damage=smoothstep(.25,.42,erosion.r+spangle.x*.24);
+        damage=smoothstep(.26,.51,erosion.r+spangle.r*.24+.11*jointZone);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.137,.054,.026),.38*damage);
+        film=.67*splash;
       }else if(coating==2){
         // Formwork impressions, patched tie holes and rain streaks below the
         // horizontal pour seams. Keep boards aligned across a concrete wall.
         vec2 form=vec2(coords.x,horizontal?coords.y:p.y)/vec2(1.22,2.44);
         vec2 seam=abs(fract(form+.5)-.5)*vec2(1.22,2.44);
-        vec2 aa=max(fwidth(coords),vec2(.0001));
-        float line=max(joint(seam.x,.011,aa.x),joint(seam.y,.018,aa.y));
+        float line=max(joint(seam.x,.011,footprint.x),joint(seam.y,.018,footprint.y));
         float socket=length((fract(form*vec2(2.,3.))-.5)*vec2(.61,.813));
-        float recess=joint(socket,.038,max(aa.x,aa.y))*(horizontal?0.:1.);
+        float recess=joint(socket,.038,resolution)*(horizontal?0.:1.);
         float leak=smoothstep(.122,.41,erosion.r+spangle.r*.32);
-        float grime=leak*(.176+.32*exp(-3.6*seam.y));
-        float tone=fract(dot(floor(form),vec2(.3819,.717)));
-        diffuseColor.rgb*=(.005+grain*1.01+.114*tone-.32*line-.54*recess)
-          *(.54+.46*smoothstep(0.,3.8,p.y))*(1.-.36*splash);
+        float grime=leak*(.176+.32*exp(-3.6*seam.y))+.16*(1.-smoothstep(.15,.88,p.y+.5*erosion.b));
+        float tone=fract(dot(floor(form),vec2(.3819,.717))+batch);
+        float pores=closeUp*smoothstep(.19,.36,micro.r)*smoothstep(.4,.68,spangle.b);
+        diffuseColor.rgb*=max(.21,.055+grain*.98+.104*tone-.31*line-.51*recess-.23*pores)
+          *(.54+.46*smoothstep(0.,3.8,p.y));
         diffuseColor.rgb*=1.-vec3(.77,.89,1.)*grime;
-        relief=.0018*(grain-.82)-.003*line-.004*recess;
+        relief=.0018*(grain-.86)-.003*line-.004*recess-.00038*pores;
+        film=splash*smoothstep(.22,.57,.56*erosion.b+.38*spangle.b+.29*leak+.23*line);
       }else if(coating==3){
-        float ash=1.-texture2D(uScorch,p.xz/35.+.5).r;
-        diffuseColor.rgb*=(.92-.34*ash+.16*grain)*(1.-.30*uWetness);
+        // The deflector takes a concentrated jet at its apex, splitting
+        // into two streaked deposits along the ramps. Avoid tiled burn rings.
+        vec2 scorchUv=vec2(p.x*.49,p.z)/35.+.5;
+        float ash=1.-texture2D(uScorch,clamp(scorchUv,.01,.99)).r;
+        float carbon=smoothstep(.19,.82,ash+.38*(erosion.b-.47)+.19*spangle.r);
+        damage=carbon*.56;
+        diffuseColor.rgb*=(.92-.38*carbon+.16*grain)*(1.-.16*jointZone);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.069,.049,.042),.23*erosion.r);
+        film=uWetness*(.81+.19*smoothstep(.25,.55,spangle.b));
+        relief=.00057*(spangle.b-.47);
       }else if(coating==5){
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.85,.88),.25*grain*(1.-smoothstep(0.,11.,p.y)));
+        float chilled=1.-smoothstep(6.,16.,p.y+2.8*(erosion.b-.47)+spangle.r);
+        float drip=smoothstep(.08,.42,erosion.r+.31*spangle.r);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.85,.88),.48*grain*chilled);
+        diffuseColor.rgb*=1.-.11*drip-.15*jointZone-.27*(1.-smoothstep(.4,3.1,p.y));
+        film=.38*(1.-chilled)*drip;
       }else if(coating==7){
-        diffuseColor.rgb*=.84+.36*micro.y;
+        diffuseColor.rgb*=.84+.36*micro.b;
       }else if(coating==8){
         float pitch=vMember.y/.047-atan(vMember.z,vMember.x)/6.2831853;
-        float winding=smoothstep(0.,.35,abs(fract(pitch)-.5));
+        float strand=abs(fract(pitch)-.5);
+        float winding=mix(smoothstep(0.,.35,strand),.65,smoothstep(.17,.77,fwidth(pitch)));
         diffuseColor.rgb*=mix(.42,1.,winding);
+        relief=.0017*winding;
       }else if(coating==9){
         float pattern=(vMember.x+vMember.z-vMember.y)/.23;
-        float aa=clamp(.56*fwidth(pattern),.001,.5);
-        float stripe=smoothstep(.25-aa,.25+aa,abs(fract(pattern)-.5));
-        diffuseColor.rgb=mix(vec3(.012,.015,.016),vec3(.74,.398,.056),stripe)*(.48+.61*grain);
+        float fw=fwidth(pattern),aa=clamp(.56*fw,.001,.5);
+        float stripe=mix(smoothstep(.25-aa,.25+aa,abs(fract(pattern)-.5)),.5,smoothstep(.4,1.,fw));
+        float chip=smoothstep(.24,.45,micro.r+.42*spangle.r+.17*wear)*closeUp;
+        vec3 paint=mix(vec3(.012,.015,.016),vec3(.74,.398,.056),stripe)*(.48+.61*grain);
+        diffuseColor.rgb=mix(paint,vec3(.131,.144,.15),chip);
+      }else if(coating==10){
+        // Polished rams acquire a faint oil line where they pass a seal.
+        float wipe=joint(abs(sleeve-.038),.012,footprint.y)*(1.-vPanel.z);
+        damage=.56*wipe+.22*jointZone;
+        diffuseColor.rgb*=vec3(.95,.98,1.)*(1.-.38*damage+.15*(micro.b-.47));
       }
+      diffuseColor.rgb*=1.-film*(coating==2?.36:.24);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       if(coating==0) roughnessFactor=.43+.17*grain+.117*(batch-.5)+.29*damage-.29*wear;
-      else if(coating==1) roughnessFactor=.252+.18*erosion.g+.18*closeUp*(micro.x-.3)+.32*damage;
-      else if(coating==2) roughnessFactor=mix(.91,.12,splash);
-      else if(coating==3) roughnessFactor=mix(.5,.12,uWetness);
+      else if(coating==1) roughnessFactor=.226+.18*erosion.g+.21*closeUp*(micro.g-.33)+.32*damage-.09*wear;
+      else if(coating==2) roughnessFactor=.89+.12*(erosion.b-.47);
+      else if(coating==3) roughnessFactor=.47+.38*damage;
       else if(coating==5) roughnessFactor=mix(.77,.4,smoothstep(0.,11.,p.y));
       else if(coating==7) roughnessFactor=.49;
       else if(coating==8) roughnessFactor=.38;
-      else if(coating==10) roughnessFactor=.139+.11*micro.x+.04*batch;
+      else if(coating==10) roughnessFactor=.105+.14*micro.g+.04*batch+.18*damage;
       else roughnessFactor+=damage*.23-wear*.31;
+      roughnessFactor=clamp(mix(roughnessFactor,.108+.09*spangle.b,film),.12,1.);
     `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
       if(coating==0) metalnessFactor=clamp(.19+.49*wear-.22*damage,.04,.75);
       else if(coating==1 || coating==3 || coating==8) metalnessFactor=.78-.48*damage;
@@ -367,48 +429,57 @@ function materials(t: TextureSet) {
       else if(coating==2 || coating==5 || coating==7) metalnessFactor=.03;
       else metalnessFactor+=wear*.31-.25*damage;
     `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-      // Resolve bevels and galvanizing in the actual surface tangent plane.
-      // Using screen axes directly makes bright edges rotate with the camera.
-      vec3 tx=cross(dFdy(-vViewPosition),normal),ty=cross(normal,dFdx(-vViewPosition));
-      float area=max(.0000000001,abs(dot(tx,dFdx(-vViewPosition))));
-      float height=relief+closeUp*(micro.y-.47)*(coating==1?.00038:.000129);
-      vec3 slope=(tx*dFdx(height)+ty*dFdy(height))/area;
-      if(coating<=1 || coating==10) slope+=(tx*edgeGrad.x+ty*edgeGrad.y)*(.69*bevel/area);
-      if(coating<=2 || coating==10) normal=normalize(normal-slope*min(1.,.93/max(.001,length(slope))));
+      float height=relief+closeUp*(micro.b-.47)*(coating==1?.00031:.000129);
+      float rolled=-.46*radius*bevel*closeUp;
+      if(coating!=4&&coating!=6)
+        normal=withRelief(normal,-vViewPosition,height*(1.-.68*film)+rolled);
     `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       if(coating==4 || coating==6)
         totalEmissiveRadiance=diffuseColor.rgb*((coating==6?1.4:.1)+uNight*(coating==6?8.:13.));
       else if(uNight>.001){
         // Night work lights in the stairwell and amber illumination under the deck.
-        float bay=1.-smoothstep(0.,4.,abs(mod(p.y+7.55,15.1)-7.55));
+        float bay=1.-smoothstep(0.,4.,abs(mod(p.y+.5*uBay,uBay)-.5*uBay));
         float tower=(1.-smoothstep(4.5,9.5,length(relative)))*bay;
         float base=(1.-smoothstep(4.,17.,length(p.xz)))*(1.-smoothstep(16.,21.,p.y));
-        float service=(1.-smoothstep(0.,3.5,abs(p.y-96.)))*(1.-smoothstep(4.,12.,length(relative)));
+        float service=(1.-smoothstep(0.,3.5,abs(p.y-uService)))*(1.-smoothstep(4.,12.,length(relative)));
         vec3 n=inverseTransformDirection(normal,viewMatrix);
+        vec3 reflected=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+        float gloss=1.-smoothstep(.09,.56,roughnessFactor);
+        float stair=mod(-p.y-1.09+.5*uBay,uBay)-.5*uBay;
+        vec3 toLamp=vec3(sign(p.x)*5.14-p.x,stair,-19.74-p.z);
+        float stairPool=flood(toLamp,n,reflected,gloss);
+        float reflectedBase=film*exp2(28.*(dot(reflected,normalize(vec3(0.,15.,0.)-p))-1.));
         n.x*=sign(p.x);
+        reflected.x*=sign(p.x);
         n.xz=mat2(uArm.w,uArm.z,-uArm.z,uArm.w)*n.xz;
+        reflected.xz=mat2(uArm.w,uArm.z,-uArm.z,uArm.w)*reflected.xz;
         float truss=0.;
-        if(abs(arm.x)<7. && abs(arm.y)<9.){
-          ${workLights.map(z=>`truss+=flood(vec3(0.,-1.15,${z})-arm,n);`).join('\n')}
+        if(abs(arm.x)<7. && abs(arm.y)<9. && arm.z>0. && arm.z<32.){
+          ${workLights.map(z=>`truss+=flood(vec3(0.,-1.15,${z})-arm,n,reflected,gloss);`).join('\n')}
         }
         totalEmissiveRadiance+=uNight*diffuseColor.rgb*
-            (vec3(1.9,1.82,1.51)*tower+vec3(3.1,1.27,.29)*base+vec3(6.,2.7,.56)*service
-             +vec3(8.6,7.57,5.53)*truss);
+            (vec3(1.68,1.61,1.45)*tower+vec3(5.,4.46,3.49)*stairPool+
+             vec3(3.1,1.27,.29)*base+vec3(6.,2.7,.56)*service+vec3(8.6,7.57,5.53)*truss);
+        totalEmissiveRadiance+=vec3(.82,.37,.077)*uNight*reflectedBase;
       }
     `)
   }
   const grating = new MeshStandardMaterial({map:t.grate,roughness:.48,metalness:.67,alphaTest:.5})
   grating.onBeforeCompile = shader => {
-    const varying='varying vec4 vGrateRay;\n'
-    shader.vertexShader = varying+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+    shader.uniforms.uOxide={value:t.rust}
+    shader.uniforms.uNight=night
+    const varying='varying vec4 vGrateRay; varying vec3 vGrateCoord;\n'
+    shader.vertexShader = 'attribute float surfaceId; '+varying+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
       vec3 beamX=instanceMatrix[0].xyz,beamZ=instanceMatrix[2].xyz;
-      vec3 eye=cameraPosition-(instanceMatrix*vec4(position,1.)).xyz;
+      vec3 gratePosition=(instanceMatrix*vec4(position,1.)).xyz;
+      vec3 eye=cameraPosition-gratePosition;
+      vGrateCoord=vec3(position.xz*vec2(length(beamX),length(beamZ))+fract(surfaceId)*17.,gratePosition.y);
       vMapUv=(position.xz+.5)*vec2(length(beamX),length(beamZ))/vec2(1.44,2.52);
       vGrateRay=vec4(dot(eye,normalize(beamX)),dot(eye,normalize(beamZ)),eye.y,abs(normal.y));`)
     // A grazing sightline through a slot hits the side of a steel bar. At
     // distance use a dark average instead of letting alpha-tested mip levels
     // erase entire stairs and catwalks underneath their handrails.
-    shader.fragmentShader=varying+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader='uniform sampler2D uOxide; uniform float uNight;\n'+varying+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 grid=vMapUv*24.;
       vec2 pixelSpan=fwidth(grid);
       float distant=smoothstep(.24,1.,max(pixelSpan.x,pixelSpan.y));
@@ -416,11 +487,20 @@ function materials(t: TextureSet) {
       vec2 next=cell-vGrateRay.xy/max(abs(vGrateRay.z),.001)*vec2(.74,.21);
       vec2 sides=max(abs(next),abs(cell))-vec2(.404,.425);
       float face=texture2D(map,vMapUv).a;
-      float solid=step(0.,max(sides.x,sides.y));
+      vec2 feather=clamp(.5*pixelSpan,.002,.32);
+      vec2 bar=smoothstep(-feather,feather,sides);
+      float solid=max(bar.x,bar.y);
       diffuseColor.a=mix(1.,mix(solid,1.,distant),vGrateRay.w);
       float daylight=clamp(abs(vGrateRay.z)/max(.001,length(vGrateRay.xyz)),0.,1.);
-      vec3 bars=mix(vec3(.117,.139,.153),vec3(.39,.44,.48),face);
+      vec3 oxide=texture2D(uOxide,vGrateCoord.xy*vec2(.94,.38)).rgb;
+      float runoff=smoothstep(.15,.38,oxide.r)*(1.-.58*face);
+      vec3 bars=mix(vec3(.103,.125,.135),vec3(.44,.49,.53),face);
+      bars=mix(bars,vec3(.146,.073,.033),.59*runoff)*(.8+.42*oxide.b);
       diffuseColor.rgb*=mix(bars,vec3(.19,.221,.246)*(1.-.39*daylight),distant);
+    `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      roughnessFactor=mix(.6-.32*face+.29*runoff,.5,distant);
+    `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      totalEmissiveRadiance+=diffuseColor.rgb*vec3(.7,.63,.52)*uNight*smoothstep(4.,12.,vGrateCoord.z);
     `)
   }
   return {metal,grating,night,wet,armPose}
@@ -479,6 +559,9 @@ type Label = ReturnType<typeof stencils>['add']
 
 function towerSteel(k:Kit, label:Label) {
   const z0=-18.5
+  const {v4,bays,bayHeight:bay,sqdY,vehicle:{bridgeY,roofY}}=k.site
+  const extension=roofY-V3.roofY, halfBay=bay/2
+  const columnY=69.25+extension/2, columnLength=132.9+extension
   // Heavy corner members, splices and column shoes.
   for (const x of [-5.5,5.5]) for (const z of [z0-5.5,z0+5.5]) {
     k.box(x,1.18,z,2.35,2.36,2.35,concrete,Cement)
@@ -487,14 +570,14 @@ function towerSteel(k:Kit, label:Label) {
       k.box(x+dx,2.826,z+dz,.23,.052,.23,steel)
       k.bolt([x+dx,2.85,z+dz],[0,1,0],.081)
     }
-    k.drum(x,69.25,z,.55,132.9,0x868c90,Paint)
+    k.drum(x,columnY,z,.55,columnLength,0x868c90,Paint)
     for (let q=0;q<4;q++) {
       const a=q*TAU/4
-      k.box(x+.535*Math.sin(a),69.25,z+.535*Math.cos(a),.47,132.9,.067,0x92989d,Paint,0,a)
+      k.box(x+.535*Math.sin(a),columnY,z+.535*Math.cos(a),.47,columnLength,.067,0x92989d,Paint,0,a)
       k.box(x+.61*Math.sin(a),3.4,z+.61*Math.cos(a),.12,1.3,.55,steel,Paint,0,a)
     }
-    for(let i=1;i<=9;i++) {
-      const y=15.1*i
+    for(let i=1;i<=bays;i++) {
+      const y=bay*i
       for(const dy of [-.51,.51]) k.drum(x,y+dy,z,.593,.15,steel,Paint)
       k.box(x,y,z,1.16,.58,1.16,0x717a80)
     }
@@ -513,10 +596,10 @@ function towerSteel(k:Kit, label:Label) {
         k.span([x1+x,y1+y,z],[x2+x,y2+y,z],.068,depth,s>0?0x777f84:0x656f76)
       }
     }
-    for(let i=0;i<9;i++) {
-      const y=i*15.1
+    for(let i=0;i<bays;i++) {
+      const y=i*bay
       if(!front) {
-        const high=side===1&&i===8 ? 10.68 : 14.84
+        const high=side===1&&i===bays-1 ? roofY-y-.52 : bay-.26
         const crossY=y+(high+.24)/2
         for(const s of [-1,1]) {
           // Leave an opening in the eastern cap truss for the L3 service arm.
@@ -534,26 +617,29 @@ function towerSteel(k:Kit, label:Label) {
         k.box(0,crossY,5.14,1.03,1.17,.116,mill)
         for (const x of [-.37,.37]) for (const dy of [-.39,.39])
           k.bolt([x,crossY+dy,5.926],[0,0,1],.065)
-        beam(-5,y+15.1,5,y+15.1,.6,steel)
+        beam(-5,y+bay,5,y+bay,.6,steel)
         k.box(0,crossY,5.065,10.65,.192,.145,graphite)
       } else {
         // Leave the front open at the lift, bridge and service decks.
         for(const s of [-1,1]) {
-          k.box(s*4.77,y+7.55,5.42,.32,15.1,.45,steel)
-          if(i>0 && i!==8) {
-            beam(s*4.95,y+.52,i===1?1.43*s:0,y+7.55,.27,graphite)
-            beam(s*4.95,y+14.6,0,y+7.55,.27,graphite)
+          k.box(s*4.77,y+halfBay,5.42,.32,bay,.45,steel)
+          if(i>0 && (bridgeY<y||bridgeY>=y+bay)) {
+            beam(s*4.95,y+.52,i===1?1.43*s:0,y+halfBay,.27,graphite)
+            beam(s*4.95,y+bay-.5,0,y+halfBay,.27,graphite)
           }
         }
-        if(i===1)beam(-1.43,y+7.55,1.43,y+7.55,.28,steel)
-        beam(-5,y+15.1,5,y+15.1,.5,graphite)
-        if(i===0) beam(-5,y+7.55,5,y+7.55,.42,steel)
+        if(i===1)beam(-1.43,y+halfBay,1.43,y+halfBay,.28,steel)
+        // On V4 the tenth splice sits on the bridge threshold. Keep the
+        // bearing below the grating rather than crossing the walking surface.
+        const splice=y+bay-(y+bay===bridgeY?.35:0)
+        beam(-5,splice,5,splice,.5,graphite)
+        if(i===0) beam(-5,y+halfBay,5,y+halfBay,.42,steel)
       }
       for (const sideX of [-1,1]) {
         const x=sideX*4.7
-        k.box(x,y+15.1,5.8,.95,1.15,.08,steel)
-        k.box(x,y+15.1,5.86,.12,1.25,.16,0x8a9093)
-        for (const dy of [14.72,15.48])
+        k.box(x,y+bay,5.8,.95,1.15,.08,steel)
+        k.box(x,y+bay,5.86,.12,1.25,.16,0x8a9093)
+        for (const dy of [bay-.38,bay+.38])
           k.box(sideX*4.39,y+dy,5.865,.109,.109,.082,light,Metal)
       }
     }
@@ -561,16 +647,16 @@ function towerSteel(k:Kit, label:Label) {
     if (side!==0) {
       // On the east wall use the aft column, clear of the L3 walkway.
       const edge=side===1?1:-1
-      for (let i=0;i<4;i++) k.box((4.73-i*.15)*edge,69.25,6.06,.1,132,.085,i%2?steel:graphite)
-      for(let i=0;i<44;i++) k.box(4.51*edge,3+i*3,6.14,.72,.081,.115,zinc,Metal)
+      for (let i=0;i<4;i++) k.box((4.73-i*.15)*edge,columnY,6.06,.1,roofY,.085,i%2?steel:graphite)
+      for(let i=0;i<roofY/3;i++) k.box(4.51*edge,3+i*3,6.14,.72,.081,.115,zinc,Metal)
     }
-    for (const level of [45.3,75.5,96,124,132]) {
+    for (const level of [3*bay,5*bay,sqdY,bridgeY,roofY]) {
       if(front) continue
       k.grate(0,level,6.4,13.7,1.25)
       k.box(0,level-.13,6.96,13.88,.26,.16,graphite)
       k.box(0,level-.101,5.806,13.7,.202,.139,steel)
-      k.rail([level===132&&side===1?-3: -6.96,level,6.98],[6.96,level,6.98],zinc)
-      if(side!==2 && !(level===132&&side===1)){
+      k.rail([level===roofY&&side===1?-3: -6.96,level,6.98],[6.96,level,6.98],zinc)
+      if(side!==2 && !(level===roofY&&side===1)){
         const edge=side===1?-6.95:6.95
         k.rail([edge,level,5.804],[edge,level,6.98],zinc)
       }
@@ -582,30 +668,30 @@ function towerSteel(k:Kit, label:Label) {
   for(const sign of [-1,1]) {
     // Twin front carriage tracks from base to crown.
     const x=sign*5.19
-    k.box(x,69.42,-12.32,.54,132.12,.41,graphite)
-    k.box(x,69.42,-12.076,.29,132.12,.12,light,Metal)
-    for (let i=0;i<40;i++) k.box(x,3.83+i*3.32,-12.29,.85,.15,.46,steel)
+    k.box(x,69.42+extension/2,-12.32,.54,roofY+.12,.41,graphite)
+    k.box(x,69.42+extension/2,-12.076,.29,roofY+.12,.12,light,Metal)
+    for (let y=3.83;y<roofY+3;y+=3.32) k.box(x,y,-12.29,.85,.15,.46,steel)
     for (let i=0;i<3;i++) {
-      k.tube([sign*(4.41+i*.18),4.5,-12.18],[sign*(4.41+i*.18),134.55,-12.18],.054,graphite,WireRope)
-      k.drum(sign*(4.41+i*.18),134.3,-12.84,.74,.135,steel,Metal,0,Math.PI/2)
+      k.tube([sign*(4.41+i*.18),4.5,-12.18],[sign*(4.41+i*.18),roofY+2.55,-12.18],.054,graphite,WireRope)
+      k.drum(sign*(4.41+i*.18),roofY+2.3,-12.84,.74,.135,steel,Metal,0,Math.PI/2)
     }
   }
   // Pipe racks occupy the east side of the central void.
   for(let i=0;i<6;i++) {
     const x=4.22+(i%2)*.52,z=-15.27-Math.floor(i/2)*.67
-    k.drum(x,65.74,z,i<2?.21:.14,131.48,i%3?steel:zinc)
-    for(let l=0;l<9;l++) k.tube([x,l*15.1+3,z],[x,l*15.1+3.24,z],.26,graphite)
+    k.drum(x,(roofY-.52)/2,z,i<2?.21:.14,roofY-.52,i%3?steel:zinc)
+    for(let l=0;l<bays;l++) k.tube([x,l*bay+3,z],[x,l*bay+3.24,z],.26,graphite)
   }
   // External insulated risers on the aft side of the eastern truss. The
   // guides only grip at each splice, leaving room for thermal expansion.
   for(let i=0;i<3;i++){
     const z=-22.62+i*.684,r=i===0?.154:i===1?.237:.196
-    const top=135.03-i*.514
+    const top=roofY+3.03-i*.514
     k.drum(6.234,(10.42+top)*.5,z,r,top-10.42,i===0?graphite:i===1?0xa7acae:zinc)
     k.tube([6.24,top,z],[4.16,top,z],r,i===1?light:steel)
     k.box(4.2,top,z,.46,.576,.67,mill)
-    for(let j=1;j<9;j++){
-      const y=j*15.1
+    for(let j=1;j<bays;j++){
+      const y=j*bay
       k.tube([6.234,y-.342,z],[6.234,y+.308,z],r+.027,mill)
       k.tube([6.234,y+.316,z],[6.234,y+.4,z],r+.046,zinc)
       k.tube([6.234,y+7.068,z],[6.234,y+7.205,z],r+.018,steel)
@@ -616,8 +702,8 @@ function towerSteel(k:Kit, label:Label) {
       }
     }
   }
-  for(let i=0;i<9;i++) {
-    const y=i*15.1+4
+  for(let i=0;i<bays;i++) {
+    const y=i*bay+4
     k.box(4.65,y,-15.94,1.36,.22,2,graphite)
     k.box(0,y+10.91,-18.56,10.55,.294,.216,steel)
     k.box(.25,y+10.67,-18.56,2.71,.194,.25,0xffefcc,Lamp)
@@ -644,7 +730,8 @@ function towerSteel(k:Kit, label:Label) {
       k.box(x+s*.164,72.777,z+a*.39,.52,.062,.76,mill,Paint,0,-s*a*.22,s*-.3)
     }
   }
-  // Crown and inclined heat shield. Trussed roof reveals the banks of sheaves.
+  // Lift the complete crown assembly without stretching the shield or sheaves.
+  k.frame=new Frame().pose(0,extension,0)
   k.box(0,136,z0,13.37,.64,13.37,graphite,Paint,.065)
   k.box(0,136.39,z0,13.49,.185,13.47,0x74787a,Paint,.065)
   for(let i=-6;i<=6;i++) {
@@ -680,15 +767,16 @@ function towerSteel(k:Kit, label:Label) {
     for(const x of [-5.9,5.9]) {
       k.drum(x,136.84,z0+s*5.91,.12,.76,graphite)
       k.dome(x,137.22,z0+s*5.91,.12,.18,.12,0xff321a,LED)
-      k.lamps.push([x,137.32,z0+s*5.91,4.8,0xff300a])
+      k.lamps.push([x,137.32+extension,z0+s*5.91,4.8,0xff300a])
     }
   }
   k.drum(0,141.2,z0,.09,9.43,zinc)
   k.drum(0,138.2,z0,.25,3.8,steel)
   for(const x of [-4,4]) for(const z of [-4,4])
     k.tube([0,144.89,z0],[x,136.39,z0+z],.014,steel)
-  k.dome(0,145.93,z0,.15,.18,.15,0xff321a,LED)
-  k.lamps.push([0,146.04,z0,5.1,0xff300a])
+  k.dome(0,v4?145.82:145.93,z0,.15,.18,.15,0xff321a,LED)
+  k.lamps.push([0,roofY+14,z0,5.1,0xff300a])
+  k.frame=undefined
 
   for (const side of [-1,1]) {
     const x=side*6.14
@@ -706,14 +794,14 @@ function towerSteel(k:Kit, label:Label) {
   }
   k.box(0,4.36,-12.45,10.5,.54,1.77,steel)
   k.box(0,4.01,-11.87,1.86,.095,.16,0xffe9bb,Lamp)
-  label(0,4.34,-11.54,2.6,.43,0,'OLIT  •  03')
+  label(0,4.34,-11.54,2.6,.43,0,v4?'OLIT  •  04':'OLIT  •  03')
 }
 
 function stairwell(k:Kit,label:Label) {
-  const rise=132/35
-  for(let i=0;i<35;i++) {
+  const {stairY,stops,landings,flights,vehicle:{bridgeY,roofY}}=k.site
+  for(let i=0;i<flights;i++) {
     const dir=i%2 ? -1 : 1
-    const x=-2.6*dir,y=i*rise,z=i%2 ? -20.2 : -22
+    const x=-2.6*dir,y=stairY(i),rise=stairY(i+1)-y,z=i%2 ? -20.2 : -22
     for(let j=0;j<17;j++) {
       const xx=x+(j+.5)*5.2/17*dir,yy=y+(j+1)*rise/17
       k.grate(xx,yy,z,.322,1.56)
@@ -728,7 +816,7 @@ function stairwell(k:Kit,label:Label) {
     k.grate(dir*3.55,next,-21.1,1.9,3.59)
     for (const zz of [-22.87,-19.33]) {
       k.box(dir*3.55,next-.135,zz,1.92,.27,.102,steel)
-      if(zz<-20 || i<34 && i!==32 && i!==4)
+      if(zz<-20 || !landings.includes(i+1))
         k.rail([-x,next,zz],[end,next,zz],zinc)
     }
     k.rail([end,next,-22.87],[end,next,-19.33])
@@ -737,7 +825,7 @@ function stairwell(k:Kit,label:Label) {
     k.box(end,next-.21,-21.1,.17,.14,1.01,0xfff0c9,Lamp)
   }
   // Doorways remain clear between the shaft, landings and the access arm.
-  for(const [n,y] of [0,20,124,132].entries()){
+  for(const [n,y] of stops.entries()){
     if (y>0) {
       k.grate(1.89,y,-15.87,7.68,6.74)
       k.grate(-3.83,y,-17.88,3.79,2.72)
@@ -748,8 +836,8 @@ function stairwell(k:Kit,label:Label) {
       for (const x of [-1.99,1.64,4.44])
         k.box(x,y-.194,-15.8,.218,.38,6.66,steel)
       for (const s of [-1,1]) {
-        k.rail([s*5.68,y,y===132&&s>0?-15.5:-12.55],[s*5.68,y,-19.11],zinc,1.1,true)
-        k.rail([s*(y===124||y===20?1.15:.01),y,-12.45],[s*5.68,y,-12.45],zinc,1.1,true)
+        k.rail([s*5.68,y,y===roofY&&s>0?-15.5:-12.55],[s*5.68,y,-19.11],zinc,1.1,true)
+        k.rail([s*(y===bridgeY||y===20?1.15:.01),y,-12.45],[s*5.68,y,-12.45],zinc,1.1,true)
       }
       k.rail([-2.51,y,-19.15],[2.51,y,-19.15],zinc)
       if(y===20){
@@ -760,9 +848,9 @@ function stairwell(k:Kit,label:Label) {
         }
       }
       // Two intermediate access ramps connect the stepped landings to the lift.
-      if (y===20 || y===124) {
-        const y1=(y===20?5:33)*rise
-        k.span([3.5,y1-.08,-19.36],[3.5,y-.08,-17.05],1.83,.16,steel)
+      if (y===20 || y===bridgeY) {
+        const landing=landings[n], y1=stairY(landing), x=landing%2?3.5:-3.5
+        k.span([x,y1-.08,-19.36],[x,y-.08,-17.05],1.83,.16,steel)
       }
     }
     k.box(-2.15,y+1.02,-13.86,.26,2.04,.28,graphite)
@@ -775,11 +863,12 @@ function stairwell(k:Kit,label:Label) {
     label(-3.52,y+3.29,-13.539,1.65,.364,0,'L'+n+'   '+y+' m')
     k.box(-3.52,y+3.023,-13.63,1.42,.054,.087,0xf9ecd3,LED)
   }
+  const shaft=roofY+3.14
   for(const x of [-4.82,-2.18]) for (const z of [-16.32,-13.68]) {
-    k.box(x,67.57,z,.122,135.14,.122,graphite)
-    k.box(x+.06,67.57,z,.03,135.14,.079,light,Metal)
+    k.box(x,shaft/2,z,.122,shaft,.122,graphite)
+    k.box(x+.06,shaft/2,z,.03,shaft,.079,light,Metal)
   }
-  for(let i=0;i<45;i++){
+  for(let i=0;i<Math.floor(shaft/3);i++){
     const y=i*3
     k.box(-4.8,y,-15,.11,.12,2.6,steel)
     k.box(-3.51,y,-16.3,2.64,.12,.11,steel)
@@ -817,7 +906,7 @@ function elevator(k:Kit,label:Label) {
     label(-2.7,1.1+n*.2,-15.901,.215,.105,0,'L'+n,'#15313c','#b9ebff',true)
   }
   k.box(0,2.14,-1.084,1.29,.273,.07,black)
-  label(-3.5,2.14,-16.04,1.17,.225,0,'OLIT-03   /   LIFT','#222c33','#d4dbdf',true)
+  label(-3.5,2.14,-16.04,1.17,.225,0,k.site.v4?'OLIT-04   /   LIFT':'OLIT-03   /   LIFT','#222c33','#d4dbdf',true)
   k.dome(0,2.901,0,.16,.193,.16,0xffb329,LED)
   const gates: Frame[]=[]
   for(const s of [0,1]){
@@ -872,7 +961,7 @@ function serviceRail(k:Kit,x:number,z:number,endX:number,endZ:number,kick=steel)
 // The maintenance gallery retracts above the carriage before launch. The
 // outer platform is close enough to the eye that each load bar is modeled.
 function gallery(k: Kit) {
-  const level=132, hubX=17.3, hubZ=-14.25, reach=24.65
+  const level=k.site.vehicle.roofY, hubX=17.3, hubZ=-14.25, reach=24.65
   function guard(x:number,z:number,endX:number,endZ:number) {
     serviceRail(k,x,z,endX,endZ)
   }
@@ -1074,8 +1163,10 @@ function bridgeDeck(k:Kit) {
 }
 
 function mechanisms(k: Kit) {
+  const {sqdY,vehicle:{bridgeY,idleRail}}=k.site
+  const beamHeight=idleRail-BEARING_HEIGHT
   // Rack-and-pinion carriage. The guide shoes and backs of the trusses travel together.
-  const car = k.frame = new Frame().pose(0,129,-11.36)
+  const car = k.frame = new Frame().pose(0,beamHeight,-11.36)
   // Crew passage is a real opening in the carriage. Keep every brace
   // outside the bridge envelope (x ±1.2, local y −5 through −2.7).
   for(const dy of [-.8,-5.78,-12.1]){
@@ -1121,7 +1212,7 @@ function mechanisms(k: Kit) {
     }
   }
   const pairs = [-1,1].map(s=>{
-    const arm = k.frame = new Frame().pose(pivotX*s,129,-10.6)
+    const arm = k.frame = new Frame().pose(pivotX*s,beamHeight,-10.6)
     const c=0x363e47
     k.box(0,-.42,14.79,1.31,.57,29.76,black)
     k.box(0,-.077,14.77,1.05,.117,29.86,steel,Metal)
@@ -1162,7 +1253,7 @@ function mechanisms(k: Kit) {
     k.tube([0,-.44,28.82],[0,-.44,30.64],.21,steel)
     k.tube([0,-.44,30.64],[0,-.44,31.25],.16,light)
     k.box(0,-.51,29.56,.88,.74,.17,0x9b7d46)
-    const sled=k.frame=new Frame().pose(s*pivotX,129,0)
+    const sled=k.frame=new Frame().pose(s*pivotX,beamHeight,0)
     k.box(-.16*s,.15,0,1.42,.36,2.85,steel)
     k.box(-.17*s,.38,0,1.47,.13,2.93,0x8b8980,Metal)
     for(const dz of [-.86,.86])for(const dx of [-.48,.32]){
@@ -1238,7 +1329,7 @@ function mechanisms(k: Kit) {
     k.box(...point(i,STAND.y-.08),.45,.16,.45,yellow)
     k.box(...point(i,.2),1,.4,1,black)
   }
-  const bridge=k.frame=new Frame().pose(0,124,-12.53)
+  const bridge=k.frame=new Frame().pose(0,bridgeY,-12.53)
   bridgeDeck(k)
   for(const s of [-1,1]) {
     k.box(1.11*s,-.195,4.18,.16,.39,8.38,steel)
@@ -1248,7 +1339,7 @@ function mechanisms(k: Kit) {
     }
   }
 
-  const sqd=k.frame=new Frame().pose(4.48,96,-12.51)
+  const sqd=k.frame=new Frame().pose(4.48,sqdY,-12.51)
   k.drum(0,0,0,1.07,5.8,graphite,Paint)
   for(const y of [-2.33,1.78]){
     k.drum(0,y,0,1.174,.32,steel)
@@ -1294,8 +1385,8 @@ function mechanisms(k: Kit) {
       const offset=distance+1.128-.867*pusher
       p.pusher.pose(x+Math.sin(a)*offset,height-damper,z+Math.cos(a)*offset,a)
     }
-    if(previous?.sqd!==state.sqd)sqd.pose(4.48,96,-12.51,state.sqd*rad*113)
-    if(previous?.bridge!==state.bridge)bridge.pose(0,124,-12.53,-state.bridge*rad*90)
+    if(previous?.sqd!==state.sqd)sqd.pose(4.48,sqdY,-12.51,state.sqd*rad*113)
+    if(previous?.bridge!==state.bridge)bridge.pose(0,bridgeY,-12.53,-state.bridge*rad*90)
   }
 }
 
@@ -1354,28 +1445,42 @@ function pad(k:Kit, root: Group, t:TextureSet,label:Label,wet:{value:number}) {
     shader.uniforms.uWetDeck=wet
     shader.vertexShader='varying vec3 vDeck;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       vDeck=position;`)
-    shader.fragmentShader='varying vec3 vDeck; uniform sampler2D uStain; uniform float uWetDeck;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    shader.fragmentShader=surfaceRelief+'varying vec3 vDeck; uniform sampler2D uStain; uniform float uWetDeck;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       float deckRadius=length(vDeck.xy);
+      float topFace=step(3.,vDeck.z);
       vec2 panel=abs(fract(vDeck.xy/2.75+.5)-.5)*2.75;
-      float spacing=min(panel.x,panel.y);
-      float gap=1.-smoothstep(.004,.019+.4*fwidth(spacing),spacing);
+      vec2 px=max(fwidth(vDeck.xy),vec2(.0001));
+      vec2 joints=(1.-smoothstep(vec2(.004),.019+.44*px,panel))*min(vec2(1.),.031/px);
+      float gap=max(joints.x,joints.y);
       vec3 stains=texture2D(uStain,vDeck.xy*.239).rgb;
       vec3 fine=texture2D(uStain,vDeck.xy*3.2).rgb;
-      float thermal=1.-smoothstep(5.,vDeck.z<.16?10.:7.5,deckRadius-.78*(stains.b-.47));
+      vec3 residue=texture2D(uStain,vDeck.xy*.071).rgb;
+      float thermal=1.-smoothstep(5.,vDeck.z<.16?10.:7.5,deckRadius-1.42*(stains.b-.47)-residue.r);
       float bearing=atan(vDeck.x,vDeck.y);
       float angle=(fract(bearing*3.18309886+.5)-.5)*.31415927;
       vec2 seat=vec2(sin(angle),cos(angle))*deckRadius-vec2(0.,6.26);
       vec2 edge=max(abs(seat)-vec2(.72,.93),vec2(0.));
-      float shadowBand=(1.-smoothstep(0.,.31,length(edge)))*step(3.,vDeck.z);
-      float chipped=1.-smoothstep(.03,.27,fine.r+stains.r*.82);
-      float paint=(1.-smoothstep(.029,.052+.35*fwidth(deckRadius),abs(deckRadius-7.672)))
-        *chipped*step(3.,vDeck.z)*smoothstep(.048,.062,abs(angle));
-      float puddle=uWetDeck*(1.-smoothstep(6.3,8.16,deckRadius+.61*stains.b));
-      diffuseColor.rgb*=1.+.45*(stains.b-.47)+.43*(fine.g-.33)-.31*stains.r;
+      float socketDistance=length(edge);
+      float shadowBand=(1.-smoothstep(0.,.31,socketDistance))*topFace;
+      float rustRing=(1.-smoothstep(.04,.53,socketDistance+.31*(fine.b-.47)))*topFace;
+      float oxide=rustRing*smoothstep(.12,.36,stains.r+.39*fine.r+.32*residue.r);
+      float chipped=1.-smoothstep(.044,.31,fine.r+stains.r*.82);
+      float radialPx=max(fwidth(deckRadius),.0001);
+      float paint=(1.-smoothstep(.029,.052+.35*radialPx,abs(deckRadius-7.672)))
+        *min(1.,.101/radialPx)*chipped*topFace*smoothstep(.048,.062,abs(angle));
+      float film=uWetDeck*(1.-smoothstep(6.25,8.96,deckRadius+1.73*(residue.b-.47)+.53*(fine.b-.47)));
+      float puddle=film*(.49+.51*smoothstep(.33,.61,stains.b+.22*gap+.16*rustRing));
+      diffuseColor.rgb*=1.+.34*(stains.b-.47)+.34*(fine.g-.33)-.27*stains.r+.27*(residue.b-.47);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.153,.059,.017),oxide*.81);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.49,.281,.065),paint*.87);
-      diffuseColor.rgb*=(1.-.51*gap)*(1.-.64*thermal)*(1.-.58*shadowBand)*(1.-.43*puddle);
+      diffuseColor.rgb*=(1.-.51*gap)*(1.-.64*thermal)*(1.-.58*shadowBand)*(1.-.38*film);
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-      roughnessFactor=mix(.48+.26*stains.b+.17*thermal,.158,puddle);
+      roughnessFactor=mix(.5+.24*stains.b+.17*thermal+.11*oxide-.15*paint,.123+.091*fine.b,puddle);
+    `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+      metalnessFactor=mix(.39,.055,max(max(thermal,paint),oxide));
+    `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      float h=.002*(stains.b-.47)+.00064*(fine.b-.47)-.005*gap+.0009*paint-.00076*oxide;
+      normal=withRelief(normal,-vViewPosition,h*(1.-.76*puddle));
     `)
   }
   platform.rotation.x=-Math.PI/2
@@ -1547,77 +1652,86 @@ function pad(k:Kit, root: Group, t:TextureSet,label:Label,wet:{value:number}) {
 }
 
 function trench(k:Kit) {
-  k.box(0,-8.24,0,38,.48,14,0x36393b,Wet)
+  const {trenchX:length,trenchZ:width,v4}=k.site
+  const pairs=v4?19:17
+  k.box(0,-8.24,0,2*(length-16),.48,2*width,0x36393b,Wet)
   for(const s of [-1,1]){
-    k.box(0,-4,7*s,70,8,.25,0x544f48,Wet)
-    k.box(0,.039,7.3*s,70,.078,.63,0x69645c,Wet)
-    k.box(27.1*s,-4.17,0,17.95,.36,13.99,0x4c4b48,Wet,0,0,s*Math.atan(.5))
-    for(let i=-17;i<=17;i++) {
+    k.box(0,-4,width*s,2*length,8,.25,0x544f48,Wet)
+    k.box(0,.039,(width+.3)*s,2*length,.078,.63,0x69645c,Wet)
+    k.box((length-7.9)*s,-4.17,0,17.95,.36,2*width-.01,0x4c4b48,Wet,0,0,s*Math.atan(.5))
+    for(let i=-pairs;i<=pairs;i++) {
       const x=i*1.96
-      k.box(x,-4,s*6.81,.17,8,.18,steel,Wet)
-      k.box(x,.073,s*7.19,.47,.123,.35,yellow)
-      k.box(x,-.25,s*6.72,.25,.25,.34,graphite,Wet)
-      k.tube([x,-.2,s*6.79],[x,-.35,s*6.47],.077,zinc,Wet)
+      k.box(x,-4,s*(width-.19),.17,8,.18,steel,Wet)
+      k.box(x,.073,s*(width+.19),.47,.123,.35,yellow)
+      k.box(x,-.25,s*(width-.28),.25,.25,.34,graphite,Wet)
+      k.tube([x,-.2,s*(width-.21)],[x,-.35,s*(width-.53)],.077,zinc,Wet)
     }
-    for (let i=0;i<3;i++) k.tube([-30,-.76-i*.43,s*6.67],[30,-.76-i*.43,s*6.67],.18,zinc,Wet)
+    for (let i=0;i<3;i++) k.tube([5-length,-.76-i*.43,s*(width-.33)],[length-5,-.76-i*.43,s*(width-.33)],.18,zinc,Wet)
     // The apex splits the water and exhaust to opposite ends of the trench.
-    for (let i=0;i<56;i++) {
-      const x=(i+.5)*.155*s, y=-1.39-(i+.5)*.1197
-      k.tube([x,y,-6.31],[x,y,6.31],.104,0x535a5e,Wet)
+    const pipes=v4?112:56
+    for (let i=0;i<pipes;i++) {
+      const t=(i+.5)/pipes,x=8.68*t*s, y=-1.39-t*6.7032
+      k.tube([x,y,.69-width],[x,y,width-.69],v4?.052:.104,0x535a5e,Wet)
     }
     for (let i=0;i<6;i++) {
       const z=i*2.22-5.55
       k.span([0,-1.67,z],[8.67*s,-8.24,z],.34,.28,graphite,Wet)
     }
     for(let i=0;i<20;i++) {
-      const x=(i+.05)*.798+19
-      k.box(x*s,(x-35)*.5+.01,0,.078,.041,13.95,black,Wet,0,0,s*Math.atan(.5))
+      const x=(i+.05)*.798+length-16
+      k.box(x*s,(x-length)*.5+.01,0,.078,.041,2*width-.05,black,Wet,0,0,s*Math.atan(.5))
     }
   }
 }
 
 function tankFarm(k:Kit, label:Label) {
-  k.box(-113,.059,-44,58,.14,64,0x948e86,Cement)
-  for(let i=0;i<6;i++){
-    const x=i<3?-110:-100,z=(i<3?-72:-69)+9*(i%3)
+  const {v4,farmX,farmZ,farmWidth,farmDepth,verticalTanks,horizontalTanks}=k.site
+  const extra=v4?1.88:0
+  k.box(farmX,.059,farmZ,farmWidth,.14,farmDepth,0x948e86,Cement)
+  for(const [i,{x,z}] of verticalTanks.entries()){
     k.drum(x,.28,z,3.88,.35,concrete,Cement)
     k.drum(x,1.57,z,2.37,2.34,steel)
-    k.drum(x,12.75,z,3,21,white,Frost)
-    k.dome(x,23.22,z,3,.9,3,white,Frost)
+    k.drum(x,12.75+extra/2,z,3,21+extra,white,Frost)
+    k.dome(x,23.22+extra,z,3,.9,3,white,Frost)
     k.dome(x,2.27,z,3,.93,3,white,Frost)
-    for(const y of [2.27,5.5,18.6,23.16]) k.drum(x,y,z,3.012,.065,0xbfc5c4,Frost)
+    for(const y of [2.27,5.5,18.6+extra,23.16+extra]) k.drum(x,y,z,3.012,.065,0xbfc5c4,Frost)
     for(let j=0;j<8;j++) {
       const a=TAU*j/8
       k.box(x+2.6*Math.sin(a),1.48,z+2.6*Math.cos(a),.25,2.42,.32,zinc,Metal,0,a)
       k.box(x+2.6*Math.sin(a),.48,z+2.6*Math.cos(a),.52,.16,.59,steel,Paint,0,a)
     }
-    k.drum(x,24.19,z,.64,.39,zinc)
-    k.drum(x,24.6,z,.26,.65,steel)
+    k.drum(x,24.19+extra,z,.64,.39,zinc)
+    k.drum(x,24.6+extra,z,.26,.65,steel)
     for(const s of [-1,1]){
-      k.tube([x+.31*s,.54,z-3.14],[x+.31*s,24.87,z-3.14],.044,zinc)
-      k.tube([x+2.58,1.1,z+s*1.95],[x+2.58,23.68,z+s*1.95],.086,light)
-      k.tube([x+2.58,23.68,z+s*1.95],[x+1.25,24.15,z+s*1.1],.086,light)
+      k.tube([x+.31*s,.54,z-3.14],[x+.31*s,24.87+extra,z-3.14],.044,zinc)
+      k.tube([x+2.58,1.1,z+s*1.95],[x+2.58,23.68+extra,z+s*1.95],.086,light)
+      k.tube([x+2.58,23.68+extra,z+s*1.95],[x+1.25,24.15+extra,z+s*1.1],.086,light)
     }
-    for(let j=0;j<62;j++)k.box(x,j*.38+.84,z-3.14,.66,.035,.045,zinc,Metal)
+    for(let j=0;j<(v4?67:62);j++)k.box(x,j*.38+.84,z-3.14,.66,.035,.045,zinc,Metal)
     k.tube([x,.96,z],[x,.96,z+4.05],.21,light)
     k.tube([x,.96,z+4.05],[x,4.7,z+4.05],.21,light)
     k.tube([x,4.7,z+4.05],[x+3.83,4.7,z+4.05],.21,light)
-    label(x+3.02,17.12,z,1.68,.73,Math.PI/2,(i<4?'LOX':'LN₂')+'-'+(i+1),'#e8eceb','#7e929b')
+    if(v4) k.tube([x+3.83,4.7,z+4.05],[x+3.83,4.7,z===-79?-63.95:-61],.21,light)
+    label(x+3.02,17.12,z,1.68,.73,Math.PI/2,(i<verticalTanks.length-2?'LOX':'LN₂')+'-'+(i+1),'#e8eceb','#7e929b')
   }
-  for(let i=0;i<4;i++){
-    const x=-115,z=-45+i*8
-    k.box(x,.34,z,28,.49,6.4,concrete,Cement)
-    k.drum(x,4.41,z,2.5,23.3,i===3?white:0xa7b1b8,i===3?Frost:Metal,0,Math.PI/2)
+  const halfShell=v4?12.64:11.65, outlet=halfShell+1.4, valve=outlet+2.09
+  const hoopStep=v4?3.9:3.6
+  for(const [i,{x,z}] of horizontalTanks.entries()){
+    const frost=i%4===3
+    k.box(x,.34,z,2*halfShell+4.7,.49,6.4,concrete,Cement)
+    k.drum(x,4.41,z,2.5,2*halfShell,frost?white:0xa7b1b8,frost?Frost:Metal,0,Math.PI/2)
     for(const s of [-1,1]){
-      k.dome(x+11.66*s,4.41,z,1.36,2.49,2.49,i===3?white:0xa7b1b8,i===3?Frost:Metal)
-      k.drum(x+13.05*s,4.41,z,.87,.3,steel,Metal,0,Math.PI/2)
-      k.tube([x+13*s,4.41,z],[x+15.17*s,4.41,z],.28,light)
-      k.tube([x+15.14*s,4.41,z],[x+15.14*s,2.21,z],.28,light)
-      k.box(x+15.14*s,2.2,z,.58,.74,.72,steel)
-      k.drum(x+15.14*s,2.77,z,.43,.12,0x983829,Paint)
+      const vx=x+valve*s
+      k.dome(x+(halfShell+.01)*s,4.41,z,1.36,2.49,2.49,frost?white:0xa7b1b8,frost?Frost:Metal)
+      k.drum(x+outlet*s,4.41,z,.87,.3,steel,Metal,0,Math.PI/2)
+      k.tube([x+(outlet-.05)*s,4.41,z],[vx+.03*s,4.41,z],.28,light)
+      k.tube([vx,4.41,z],[vx,2.21,z],.28,light)
+      k.box(vx,2.2,z,.58,.74,.72,steel)
+      k.drum(vx,2.77,z,.43,.12,0x983829,Paint)
+      if(v4&&s>0)k.tube([vx,4.41,z],[-100.5,4.72,z],.18,light)
     }
     for(let j=-3;j<=3;j++){
-      const dx=x+3.6*j
+      const dx=x+hoopStep*j
       k.drum(dx,4.41,z,2.514,.094,zinc,Metal,0,Math.PI/2)
       if(j%2!==0) {
         k.box(dx,1.38,z,.66,1.69,4.85,steel)
@@ -1626,10 +1740,11 @@ function tankFarm(k:Kit, label:Label) {
         for(const s of [-1,1]) k.span([dx,1.04,z+s*2.2],[dx,3.71,z+s*2.38],.5,.25,graphite)
       }
     }
-    k.grate(x,7.12,z,21.9,.9)
-    k.rail([x-11,7.12,z-.46],[x+11,7.12,z-.46],zinc,.91)
-    k.box(x,6.99,z+.44,22,.13,.13,zinc,Metal)
-    for (let j=-3;j<=3;j++) k.box(x+3.6*j,6.92,z,.09,.31,1.34,steel)
+    const span=hoopStep*3+.2
+    k.grate(x,7.12,z,span*2-.1,.9)
+    k.rail([x-span,7.12,z-.46],[x+span,7.12,z-.46],zinc,.91)
+    k.box(x,6.99,z+.44,2*span,.13,.13,zinc,Metal)
+    for (let j=-3;j<=3;j++) k.box(x+hoopStep*j,6.92,z,.09,.31,1.34,steel)
   }
 
   // Each rack carries six independent insulated lines, with pairs of
@@ -1659,20 +1774,26 @@ function tankFarm(k:Kit, label:Label) {
     }
     k.frame=undefined
   }
-  rack(-130,-48.5,36,0,4.3)
-  rack(-94.5,-69,49,-Math.PI/2,4.3)
-  rack(-94.5,-38,66.5,0,4.3)
+  const manifold=v4?-100.5:-94.5
+  if(v4) {
+    rack(-151,-61,50.5,0,4.3)
+    rack(manifold,-79,65,-Math.PI/2,4.3)
+  } else {
+    rack(-130,-48.5,36,0,4.3)
+    rack(manifold,-69,49,-Math.PI/2,4.3)
+  }
+  rack(manifold,-38,-28-manifold,0,4.3)
   rack(-28,-38,20,-Math.PI/2,4.3)
   rack(-21,-13,12,0,5.5)
   for(let i=0;i<5;i++){
-    const z=-63+8.7*i
-    k.drum(-89,4.3,z,1.37,7.81,white,Frost)
-    k.dome(-89,8.18,z,1.36,.62,1.36,white,Frost)
-    k.drum(-89,1.01,z,1.49,.41,steel)
-    k.tube([-89,8.43,z],[-89,9.65,z],.183,light)
-    k.tube([-89,9.65,z],[-92,9.65,z],.183,light)
-    k.tube([-92,9.65,z],[-92,4.3,z],.183,light)
-    k.tube([-92,4.3,z],[-94.5,4.3,z],.183,light)
+    const z=v4?-76+14*i:-63+8.7*i,x=manifold+5.5
+    k.drum(x,4.3,z,1.37,7.81,white,Frost)
+    k.dome(x,8.18,z,1.36,.62,1.36,white,Frost)
+    k.drum(x,1.01,z,1.49,.41,steel)
+    k.tube([x,8.43,z],[x,9.65,z],.183,light)
+    k.tube([x,9.65,z],[x-3,9.65,z],.183,light)
+    k.tube([x-3,9.65,z],[x-3,4.3,z],.183,light)
+    k.tube([x-3,4.3,z],[manifold,4.3,z],.183,light)
   }
   // Independent reinforced valve house.
   k.box(-28,3.32,-14,14,6.64,9.6,concrete,Cement)
@@ -1693,11 +1814,11 @@ function tankFarm(k:Kit, label:Label) {
     k.drum(-32.11+i*4,8.29,-13.98,.86,.16,graphite)
   }
   for (const s of [-1,1]){
-    const x=-113+28.7*s
-    k.box(x,.309,-44,.39,.621,63.87,concrete,Cement)
-    k.box(-113,.309,-44+31.8*s,57.41,.621,.39,concrete,Cement)
+    const x=farmX+(farmWidth/2-.3)*s
+    k.box(x,.309,farmZ,.39,.621,farmDepth-.13,concrete,Cement)
+    k.box(farmX,.309,farmZ+(farmDepth/2-.2)*s,farmWidth-.59,.621,.39,concrete,Cement)
     for (let i=0;i<5;i++){
-      const z=-73+i*14.4
+      const z=farmZ-farmDepth/2+3+i*(farmDepth-6.4)/4
       k.drum(x,5.4,z,.122,10.8,zinc)
       k.box(x,10.88,z,.53,.33,1.55,graphite)
       k.box(x-.12*s,10.67,z,.51,.16,1.51,0xffecc4,Lamp)
@@ -1706,10 +1827,11 @@ function tankFarm(k:Kit, label:Label) {
   }
 }
 
-export function createTower(textures:TextureSet) {
+export function createTower(textures:TextureSet,vehicle:Vehicle=V3) {
   const root=new Group()
-  root.name='Starbase / launch complex 02'
-  const k=new Kit(), decals=stencils(root), mat=materials(textures)
+  root.name='Starbase / launch complex 02 / '+vehicle.id
+  const site=launchSite(vehicle)
+  const k=new Kit(site), decals=stencils(root), mat=materials(textures,site)
   towerSteel(k,decals.add)
   stairwell(k,decals.add)
   const moveLift=elevator(k,decals.add)
@@ -1749,6 +1871,6 @@ export function createTower(textures:TextureSet) {
     previous=s
     return {moved,padChanged}
   }
-  update({time:0,night:0,height:129,spread:0,sled:0,damper:0,pusher:0,stand:false,bridge:0,sqd:0,clamps:0,elevator:0,wet:0})
-  return {root,update,lamps:k.lamps}
+  update({time:0,night:0,height:vehicle.idleRail,spread:0,sled:0,damper:0,pusher:0,stand:false,bridge:0,sqd:0,clamps:0,elevator:0,wet:0})
+  return {root,update,lamps:k.lamps,wet:mat.wet}
 }

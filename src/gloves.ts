@@ -24,6 +24,7 @@ function frame(pts:Vector3[],i:number) {
 class GlovePattern {
   private pos:number[]=[]
   private color:number[]=[]
+  private finish:number[]=[]
   private uv:number[]=[]
   private indices:number[]=[]
   loft(rows:Section[],sides=14,shape=.84,underside=false) {
@@ -44,6 +45,7 @@ class GlovePattern {
         this.uv.push(j/sides*(rows[Math.floor(rows.length*.5)][3]+rows[Math.floor(rows.length*.5)][4])*Math.PI/58,length/58)
         const shade=(underside?(.57+.43*Math.max(0,v)):1)*(.92+.08*Math.cos(a*3.))
         this.color.push(base.r*shade,base.g*shade,base.b*shade)
+        this.finish.push(tint===canvas||tint===sand?1:0,tint===rubber||tint===piping||tint===graphite?1:0)
         if(i && j){
           const before=k-sides-1
           this.indices.push(before-1,k-1,before,before,k-1,k)
@@ -89,6 +91,7 @@ class GlovePattern {
     const g=new BufferGeometry()
     g.setAttribute('position',new Float32BufferAttribute(this.pos,3))
     g.setAttribute('color',new Float32BufferAttribute(this.color,3))
+    g.setAttribute('fabricType',new Float32BufferAttribute(this.finish,2))
     g.setAttribute('uv',new Float32BufferAttribute(this.uv,2))
     g.setIndex(this.indices)
     g.computeVertexNormals()
@@ -213,12 +216,12 @@ function grainMap(){
     const stain=layer(x,y,8)*.64+layer(x,y,16)*.36
     const cracks=Math.max(0,1-7*Math.abs(layer(x,y,32)-.5))
     const mottling=layer(x,y,64)
-    const grain=random*.22+weave*.064+mottling*.44+stain*.34-cracks*.21
+    const grain=random*.25+weave*.05+mottling*.44+stain*.34-cracks*.21
     const worn=Math.min(1,Math.max(0,(stain*.74+.26*mottling-.47)*2.83))
     pixels[i*4]=Math.min(255,Math.max(0,grain*220+32))
     pixels[i*4+1]=166+57*random+29*cracks
     pixels[i*4+2]=worn*255
-    pixels[i*4+3]=255
+    pixels[i*4+3]=Math.round(127+weave*126)
   }
   const tex=new DataTexture(pixels,n,n)
   tex.wrapS=tex.wrapT=RepeatWrapping
@@ -236,20 +239,35 @@ export function createGloves() {
   glove.morphAttributes.position=[extension.attributes.position]
   glove.morphAttributes.normal=[extension.attributes.normal]
   const fabric=grainMap()
+  const dusk={value:0},indoor={value:0}
   const finish=new MeshStandardMaterial({
     vertexColors:true,map:fabric,bumpMap:fabric,bumpScale:.0022,roughnessMap:fabric,
     roughness:.89,metalness:.035,envMapIntensity:.52,
   })
   finish.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
-      vec3 leather=texture2D(map,vMapUv).rgb;
+    shader.uniforms.uDusk=dusk
+    shader.uniforms.uIndoor=indoor
+    shader.vertexShader='attribute vec2 fabricType; varying vec2 fabricMix;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nfabricMix=fabricType;')
+    shader.fragmentShader='uniform float uDusk,uIndoor;varying vec2 fabricMix;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec4 leather=texture2D(map,vMapUv);
+      float cloth=fabricMix.x,grip=fabricMix.y;
       float polish=smoothstep(.03,.29,diffuseColor.g);
-      float worn=leather.b*(.83-.51*polish);
-      diffuseColor.rgb*=.52+.82*leather.r;
-      diffuseColor.rgb+=vec3(.044,.029,.016)*worn;
+      float worn=leather.b*(.83-.51*polish)*(1.-grip*.73);
+      diffuseColor.rgb*=(.48+.93*leather.r)*(1.+cloth*(leather.a-.5)*.59);
+      diffuseColor.rgb+=vec3(.051,.034,.018)*worn;
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=clamp(roughnessFactor-.173*worn-.122*(1.-polish),.36,.93);
+      roughnessFactor=clamp(roughnessFactor-.18*worn-.084*(1.-polish)+.13*cloth-.14*grip,.34,.93);
+    `).replace('#include <opaque_fragment>',`
+      // Camera-relative bounce from the console below the hands. Preserve
+      // knuckle and stitching relief even when the exterior is dark.
+      float edge=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);
+      float screen=saturate(dot(normal,normalize(vec3(.12,.52,-.84))));
+      vec3 spill=mix(vec3(.17,.205,.26),vec3(.42,.65,.87),uIndoor);
+      outgoingLight+=diffuseColor.rgb*spill*(.27+.73*uDusk)*(.32+screen);
+      outgoingLight+=vec3(.108,.097,.082)*edge*(.26+.74*cloth)*(1.-grip)*(.65+.5*leather.r);
+      #include <opaque_fragment>
     `)
   }
   const hands=[new Mesh(glove,finish),new Mesh(glove,finish)]
@@ -260,7 +278,9 @@ export function createGloves() {
     const across=axis.clone().cross(top).normalize()
     return new Matrix4().makeBasis(across,axis,across.clone().cross(axis).normalize())
   })
-  function update(time:number,walking:number,reach:number,fov:number,aspect:number) {
+  function update(time:number,walking:number,reach:number,fov:number,aspect:number,night=0,interior=false) {
+    dusk.value=night
+    indoor.value=Number(interior)
     // Keep both wrists near the bottom corners across zoom levels, and fit
     // the hands within the narrower horizontal field of portrait screens.
     const lens=Math.tan(fov*Math.PI/360)/Math.tan(35*Math.PI/180)

@@ -5,10 +5,42 @@ export function seeded(seed: number) {
 }
 const ease = (x: number) => x*x*(3-2*x)
 const table = Float32Array.from({ length: 65536 }, seeded(1228))
-export function noise(x: number, y: number, mask=255) {
+export function noise(x: number, y: number, mask=255, yMask=mask) {
   const i=Math.floor(x), j=Math.floor(y), u=ease(x-i), v=ease(y-j)
-  const l=i&mask, r=(i+1)&mask, a=(j&mask)<<8, b=((j+1)&mask)<<8
+  const l=i&mask, r=(i+1)&mask, a=(j&yMask)<<8, b=((j+1)&yMask)<<8
   return (table[l+a]*(1-u)+table[r+a]*u)*(1-v)+(table[l+b]*(1-u)+table[r+b]*u)*v
+}
+
+// One repeatable linear texture supplies the finish at two different scales.
+// R: rolling grain, G: scattered abrasions, B: frost relief, A: drainage.
+// Rasterise hairlines once, so oblique views can use ordinary mip filtering.
+function surfaceFields(n:number) {
+  const random=seeded(304)
+  const scores=new Float32Array(n*n)
+  for(let i=0;i<570;i++){
+    const x=random()*n,y=random()*n
+    const angle=(random()-.5)*(i%8?.12:2.5)
+    const dx=Math.cos(angle),dy=Math.sin(angle)
+    const length=6+random()**3*132,strength=.18+.82*random()
+    for(let j=0;j<length;j++){
+      const a=Math.floor(x+j*dx),b=y+j*dy
+      const v=Math.floor(b),f=b-v
+      const value=Math.min(1,j*.15,(length-j)*.15)*strength
+      scores[((v+n)%n)*n+(a%n)]+=value*(1-f)
+      scores[((v+n+1)%n)*n+(a%n)]+=value*f
+    }
+  }
+  return (x:number,y:number,i:number,d:Uint8ClampedArray)=>{
+    const u=x/n,v=y/n
+    const warp=noise(u*16,v*16,15)-.5
+    const film=noise(u*64+warp,v*8,63,7)
+    const line=noise(u*128+warp*2,v*4,127,3)
+    const crystalline=noise(u*64+warp*2,v*64-film,63)
+    d[i]=255*(.54*noise(u*8,v*256,7,255)+.24*noise(u*4,v*128,3,127)+.22*random())
+    d[i+1]=255*scores[y*n+x]
+    d[i+2]=255*(.39*crystalline+.28*noise(u*128,v*128,127)+.33*random())
+    d[i+3]=255*(.42*film+.29*line+.29*noise(u*256+warp*2,v*16,255,15))
+  }
 }
 
 export function createTextures(): Record<string,Texture> {
@@ -43,7 +75,7 @@ export function createTextures(): Record<string,Texture> {
   }
   const p=(x:number,y:number,k:number)=>noise(x*k/512,y*k/512,k-1)
   const fb=(x:number,y:number)=>p(x,y,8)*.46+p(x,y,16)*.27+p(x,y,32)*.15+p(x,y,64)*.08+p(x,y,128)*.04
-  normal('metal',(x,y)=>p(x,y,4)*.5+p(x,y,16)*.28+p(x,y*.0625,128)*.022+rand()*.012)
+  normal('metal',(x,y)=>p(x,y,4)*.5+p(x,y,16)*.28+noise(x/4,y/64,127,7)*.022+rand()*.012)
   normal('sand',(x,y)=>Math.sin(y*Math.PI/16+p(x,y,8)*2)*.55+rand()*.11+fb(x,y)*.5)
   bake('concrete',(x,y,i,d)=>{
     const c=163+83*fb(x,y)+32*rand()
@@ -51,7 +83,7 @@ export function createTextures(): Record<string,Texture> {
   })
   bake('rust',(x,y,i,d)=>{
     const t=fb(x,y)
-    d[i]=Math.max(0,t*.77+p(x,y/4,32)*.23-.52)*475
+    d[i]=Math.max(0,t*.77+noise(x/16,y/64,31,7)*.23-.52)*475
     d[i+1]=(t+rand()*.3)*130; d[i+2]=t*240
   })
   bake('grate',(x,y,i,d)=>{
@@ -79,5 +111,6 @@ export function createTextures(): Record<string,Texture> {
     d[i+2]=p(x,y,32)*255
     d[i+3]=rand()*255
   })
+  bake('finish',surfaceFields(n))
   return mats
 }

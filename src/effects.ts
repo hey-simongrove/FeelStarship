@@ -1,5 +1,5 @@
 import { AdditiveBlending, Color, CylinderGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, PointLight, Scene, ShaderMaterial, Texture, Vector3 } from 'three'
-import { BOOSTER_THRUST_MN, type Mission } from './flight'
+import type { Mission } from './flight'
 import { createBoosterPlume } from './plume'
 import { purgePort } from './airframe'
 import { seeded } from './textures'
@@ -16,7 +16,7 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   const armLight=new PointLight(0xffe3bd,0,26,2)
   scene.add(fireLight,armLight)
 
-  const COUNT=1600
+  const COUNT=1800
   const seeds=seeded(1123)
   const seed=Array.from({length:COUNT},()=>[seeds(),seeds(),seeds(),seeds(),seeds()])
   const smokeGeo=new PlaneGeometry()
@@ -81,20 +81,26 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   scene.add(smoke)
   // Stratify the two outlet streams in time so no random gap can detach
   // the cloud from the lip. The rest of the pool is shared by spray and dust.
-  const groundVents=104,perOutlet=112,ventCount=groundVents+2*perOutlet
+  const groundVents=104,perOutlet=112
   const outward=new Vector3(Math.sin(purgePort.azimuth),0,Math.cos(purgePort.azimuth))
-  const nozzle=new Vector3(),direction=new Vector3()
+  const opposite=outward.clone();opposite.x*=-1
+  const nozzle=new Vector3(),direction=new Vector3(),oppositeDirection=new Vector3()
   function vapour(t:number, mission:Mission,n:number){
     const mode=mission.mode
+    const block4=mission.vehicle.id==='V4'
+    const outlets=block4?4:2,ventCount=groundVents+outlets*perOutlet
     const firing=mode==='flight'||mode==='count'
     const returning=mode==='return'||mode==='caught'
     const launchTime=mission.clock+2.5
     const spray=mission.wet>.01||(firing&&launchTime>0&&launchTime<26)||(returning&&mission.body.y<125&&mission.caughtTime<10)
-    const sprayEnd=ventCount+196
+    const sprayEnd=ventCount+(block4?224:196)
     const skirtEnd=sprayEnd+144,frontEnd=skirtEnd+240
-    const size=!spray?ventCount:returning?COUNT:firing&&launchTime>0?frontEnd+60*8:sprayEnd
+    // In V4 the extra two gas streams and 80 eight-lobe steam banks
+    // use the full 1,800 slots at ignition, still in a single draw.
+    const size=!spray?ventCount:returning?(block4?COUNT:1600):firing&&launchTime>0?frontEnd+(block4?80:60)*8:sprayEnd
     const padLight=1-smooth(30,155,mission.altitude)
     direction.copy(outward).applyQuaternion(mission.orientation)
+    oppositeDirection.copy(opposite).applyQuaternion(mission.orientation)
     let total=0,first=0
     for(let i=0;i<size;i++){
       const [a,b,c,d,e]=seed[i]
@@ -107,29 +113,34 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
         if(!tank&&((purge&&mission.caughtTime>8)||(!supply&&mode!=='idle')))continue
         const force=supply?1:.75
         if(outlet){
-          // Both outlets are real mesh parts. Start the jet normal to the
-          // shell before the crosswind carries it along the launch apron.
-          const upper=i%2===0
-          if(purge&&upper!==mission.shipReturn)continue
-          const phase=(Math.floor((i-groundVents)/2)/perOutlet+t*(upper?.132:.114))%1
+          // Anchor the jets to their moving stage. The V4 service arm
+          // vents at the pad only, never on a returning booster.
+          const port=(i-groundVents)%outlets
+          const upper=port===0,top=port===2,sqd=port===3
+          if(purge&&(sqd||upper!==mission.shipReturn))continue
+          const phase=(Math.floor((i-groundVents)/outlets)/perOutlet+t*(upper?.132:top?.127:sqd?.163:.114))%1
           age=phase*(.39+.61*phase)
-          nozzle.copy(outward).multiplyScalar(purgePort.radius)
-          nozzle.y=upper?purgePort.ship:purgePort.booster
-          nozzle.applyQuaternion(mission.orientation).add(upper?mission.upper:mission.position)
           const jet=1-Math.exp(-12*age),wind=age*force*smooth(0,.17,age)
           const eddy=age*9+(upper?1:4)+t*.57
-          nozzle.addScaledVector(direction,3.5*jet)
+          if(sqd)nozzle.set(-3.5*jet,108,-4.9)
+          else {
+            nozzle.copy(top?opposite:outward).multiplyScalar(purgePort.radius)
+            nozzle.y=upper?purgePort.ship:top?purgePort.topV4:block4?purgePort.boosterV4:purgePort.booster
+            nozzle.applyQuaternion(mission.orientation).add(upper?mission.upper:mission.position)
+            nozzle.addScaledVector(top?oppositeDirection:direction,3.5*jet)
+          }
           x=nozzle.x+wind*(6+8*(d-.5)+2.6*Math.cos(eddy))
           y=nozzle.y+wind*(4.2*Math.sin(eddy*.68)+6.8*(e-.5)+age*10*b)-jet*.47
           z=nozzle.z+wind*((upper?26:34)+15*b+3*Math.sin(eddy))
           r=.48+jet*1.47+wind*(10+15*e)
           alpha=(1-age)**1.55*(supply?.55:.27+.11*n)*(.76+.38*c)
+          if(sqd)alpha*=.7
           dust=-1
         }else{
           age=(a+t*(.09+b*.053))%1
-          x=(tank?-106:3.18)+(d-.5)*(1+age*11)+age*5
+          x=(tank?(block4?-125:-106):3.18)+(d-.5)*(1+age*11)+age*5
           y=(tank?2:4)+age*age*(b*14+1)+Math.sin(age*13+e*4)*age*5
-          z=(tank?-42:3)+age*(19+23*b)*force+age*4*Math.sin(age*6+d*9)
+          z=(tank?(block4?-48:-42):3)+age*(19+23*b)*force+age*4*Math.sin(age*6+d*9)
           r=(1.35+age*(10+15*e))*(tank?.84:force)
           alpha=(1-age)**1.18*(tank?.48:supply?.93:.21+n*.94)
         }
@@ -137,8 +148,8 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
       }else if(i<sprayEnd){
         if(!mission.water||mission.wet<.01)continue
         age=(a+t*(.81+b*.21))%1
-        x=(c-.5)*48;y=-1+age*(4+5*e)-age*age*5
-        z=(i%2?1:-1)*(6.5-age*6)
+        x=(c-.5)*(block4?64:48);y=-1+age*(4+5*e)-age*age*5
+        z=(i%2?1:-1)*((block4?7:6.5)-age*6)
         r=2+age*5
         alpha=mission.wet*(1-age)*.56
       }else if(returning){
@@ -193,19 +204,22 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
           // Share a trajectory across lobes so their silhouettes roll together.
           const bank=Math.floor((i-frontEnd)/8)
           const [speed,height,offset,phase,scale]=seed[bank]
-          const born=Math.floor(bank/2)*.32+phase*.19
+          const born=Math.floor(bank/2)*(block4?.24:.32)+phase*.19
           const seconds=launchTime-born
           if(seconds<=0)continue
           age=seconds/(12+4*scale)
-          const spread=1-Math.exp(-seconds*.49)
+          // Each V4 bank leaves the water-cooled trench at 75–105 m/s,
+          // slowing as it entrains air until it has spread 200–340 m.
+          const run=block4?200+140*speed:94+136*speed
+          const spread=1-Math.exp(-seconds*(block4?(75+30*speed)/run:.49))
           const lift=(1-Math.exp(-seconds*.86))**2
           const roll=(2.1+1.4*c)*Math.log1p(.54*seconds)+a*6.283
           const width=spread*(20+17*scale)
           const side=bank%2?1:-1
-          x=side*(spread*(94+136*speed)+width*Math.cos(roll))
-          z=spread*((offset-.38)*102+side*44)+width*(b-.5)*1.89+seconds*2.6
+          x=side*(spread*run+width*Math.cos(roll))
+          z=spread*((offset-.38)*102+side*(block4?20:44))+width*(b-.5)*1.89+seconds*2.6
           y=4+lift*(28+81*height)+18*(1-Math.exp(-seconds*.21))+width*Math.sin(roll)*.73
-          r=10+spread*(31+48*d)+age*14
+          r=block4?6+spread*(31+31*d):10+spread*(31+48*d)+age*14
           alpha=.96*smooth(0,.52,seconds)*(1-smooth(4,9.6,born))*(1-smooth(.43,1,age))
         }
       }
@@ -305,13 +319,17 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   }
   scene.add(beams)
   function update(t:number,mission:Mission,n:number){
-    const f=mission.thrust/BOOSTER_THRUST_MN
-    const flicker=.85+.115*Math.sin(t*86)+.083*Math.sin(t*111)
+    const block4=mission.vehicle.id==='V4'
+    const upper=block4&&mission.upperAscent
+    const f=(upper?mission.upperThrust:mission.thrust)/mission.vehicle.thrustMN
+    const flicker=block4?.72+.16*Math.sin(t*86)+.12*Math.sin(t*111):.85+.115*Math.sin(t*86)+.083*Math.sin(t*111)
     night.value=n
     glow.value=Math.min(1,Math.sqrt(f)*1.35)*flicker
     updateJets(t,mission)
-    fireLight.position.set(0,-9,0).applyQuaternion(mission.orientation).add(mission.body)
-    fireLight.intensity=glow.value*(mission.shipReturn?90000:42000)+950*n*(mission.body.y<35?1:0)
+    fireLight.position.set(0,-9,0).applyQuaternion(upper?mission.upperAttitude:mission.orientation).add(upper?mission.upper:mission.body)
+    fireLight.distance=block4?520:450
+    fireLight.color.setHex(block4?0xff8c30:0xff8a32)
+    fireLight.intensity=glow.value*(mission.shipReturn?90000:block4?54000:42000)+950*n*(mission.body.y<35?1:0)
     // Illuminate the windward ceramic and the underside of the incoming
     // flaps from the front of the carriage, opposite the cool work light.
     const angle=mission.spread*.5*DEG

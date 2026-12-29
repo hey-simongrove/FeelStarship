@@ -106,10 +106,10 @@ export function telemetry(m:Mission){
   }
   timer.textContent=clockLabel(m.clock)
   if(!ui.readout.hidden){
-    const ascent=m.separated&&m.mode==='flight'
+    const ascent=m.upperAscent
     const upper=ascent||m.shipReturn
     const vehicle=upper?'S2 · ':m.separated?'B · ':''
-    const force=ascent?(m.upperFuel>0?15.8:0):m.thrust
+    const force=ascent?m.upperThrust:m.thrust
     const height=m.recovering?m.body.y:upper?m.upper.y-20:m.altitude
     alt.textContent=vehicle+(m.recovering?t('离地 ','AGL ')+height.toFixed(1):Math.round(height).toLocaleString('en-US'))+' m'
     speed.textContent=(upper?m.upperVelocity.y:m.velocity.y).toFixed(1)+' m/s'
@@ -117,11 +117,11 @@ export function telemetry(m:Mission){
     ui.guidance.hidden=!m.recovering
     if(name==='DEORBIT'||name==='PLASMA ENTRY'){
       ui.guidance.textContent=t('空速 ','Airspeed ')+(m.motion.length()/1000).toFixed(2)+' km/s  ·  '
-        +t('俯仰 ','Pitch ')+m.pitch.toFixed(0)+'°  ·  '+m.engines+'/6'
+        +t('俯仰 ','Pitch ')+m.pitch.toFixed(0)+'°  ·  '+m.engines+'/'+m.vehicle.upperEngines
     }else if(m.recovering){
       const gap=m.mode==='return'?(m.shipReturn?t('前翼距导轨 ','Flap to rail '):t('距导轨 ','To rail '))+Math.max(0,m.pinGap).toFixed(1)+' m'
         :t('净空 ','Clearance ')+Math.max(0,m.clearance).toFixed(1)+' m'
-      ui.guidance.textContent=gap+'  ·  '+t('臂角 ','Arms ')+m.spread.toFixed(0)+'°  ·  '+m.engines+'/'+(m.shipReturn?6:33)
+      ui.guidance.textContent=gap+'  ·  '+t('臂角 ','Arms ')+m.spread.toFixed(0)+'°  ·  '+m.engines+'/'+(m.shipReturn?m.vehicle.upperEngines:33)
         +(m.shipReturn?'  ·  '+t('俯仰 ','Pitch ')+m.pitch.toFixed(0)+'°':'')
     }
   }

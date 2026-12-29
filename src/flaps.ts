@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, MeshStandardMaterial, Vector3 } from 'three'
-import { DEG, PIN } from './recovery'
-import { hullRadius, instances, Parts, PI, polar, yaw, type XYZ } from './shipParts'
+import { DEG } from './recovery'
+import { createHull, type Hull, instances, Parts, PI, polar, yaw, type XYZ } from './shipParts'
 
 type Station = [y:number, root:number, tip:number, halfThickness:number]
 
@@ -41,12 +41,24 @@ function catchShoe(blade:Parts){
   }
 }
 
-export function makeFlaps(root:Group, material:MeshStandardMaterial, fittings:Parts, forward:boolean) {
-  const base=forward?PIN.ship:1.5, height=forward?9.4:14
-  const radius=forward?4.66:4.64, slope=forward?.215:0
+export function makeFlaps(root:Group, material:MeshStandardMaterial, fittings:Parts, forward:boolean, hull:Hull=createHull()) {
+  const {vehicle,hullRadius}=hull
+  const v4=vehicle.id==='V4'
+  const base=forward?(v4?55:vehicle.shipPin):1.5, height=forward?(v4?10:9.4):(v4?16:14)
+  const radius=forward?4.66:4.64, slope=forward?(v4?.176:.215):0
   const x=(y:number)=>.055-slope*y
   const blade=new Parts()
-  blade.add(loft(forward?[
+  const stock:Station[]=v4?(forward?[
+    // Keep the lower fairing inside the rail gap until it clears the lugs.
+    [0,.07,.14,.03],[.23,x(.23),.21,.088],[1.51,x(1.51),.218,.111],
+    [1.65,x(1.65),2.37,.155],[1.82,x(1.82),2.44,.178],
+    [2.62,x(2.62),2.29,.156],[3.02,x(3.02),2.13,.149],
+    [6.7,x(6.7),.28,.117],[9.72,x(9.72),-1.39,.082],[10,x(10),-1.57,.028],
+  ]:[
+    [0,3.72,3.81,.026],[.17,2.73,3.94,.113],[.54,.055,3.96,.218],
+    [1.14,.055,3.96,.241],[8.37,.055,3.95,.232],[8.64,.055,3.83,.219],
+    [15.57,.055,.47,.146],[15.92,.055,.281,.087],[16,.055,.17,.025],
+  ]):forward?[
     [.15,2.65,2.78,.03],[.23,.5,2.9,.10],[.35,x(.35),2.94,.15],
     [.6,x(.6),2.95,.184],[3.12,x(3.12),2.88,.175],[3.42,x(3.42),2.76,.172],
     [7.34,x(7.34),-.225,.128],[9.16,x(9.16),-1.74,.088],[9.4,x(9.4),-1.94,.025],
@@ -54,8 +66,23 @@ export function makeFlaps(root:Group, material:MeshStandardMaterial, fittings:Pa
     [0,3.59,3.69,.023],[.13,2.88,3.835,.101],[.64,.055,3.86,.214],
     [1.06,.055,3.86,.239],[7.68,.055,3.849,.228],[7.92,.055,3.768,.224],
     [13.62,.055,.548,.141],[13.92,.055,.281,.072],[14,.055,.171,.025],
-  ]))
-  if(forward)catchShoe(blade)
+  ]
+  blade.add(loft(stock))
+  if(forward&&!v4)catchShoe(blade)
+  // V4 carries the load on fixed lugs on the ±X meridians. They stay
+  // directly over the rails as the swept-back forward blades fold.
+  if(forward&&v4)for(const side of [-1,1]){
+    const pin=vehicle.shipPin, root=hullRadius(pin)
+    fittings.at(yaw(side*PI/2,side*root,pin,0),()=>{
+      fittings.box(0x51545a,[0,.34,-.045],[.47,.84,.29])
+      fittings.box(0xbfc5cb,[0,.075,.222],[.34,.15,.54])
+      fittings.box(0x747981,[0,.19,.27],[.29,.115,.38])
+      for(const sign of [-1,1]){
+        fittings.rod(0x74797b,[sign*.113,.211,.352],[sign*.113,.683,-.035],.082,10)
+        fittings.rod(0xc2b9b1,[sign*.21,.15,.356],[sign*.157,.15,.356],.048,6)
+      }
+    })
+  }
 
   // The bearing axis is tangent to the ogive, not parallel to the tank.
   // The fixed fairing bridges the changing distance to the pressure shell.
@@ -74,7 +101,7 @@ export function makeFlaps(root:Group, material:MeshStandardMaterial, fittings:Pa
   // Instance order fixes which local face carries the ceramic tiles through
   // the entire roll of each blade. Keep the port/starboard pairing intact.
   const pivot=[1,-1].map(s=>{
-    const a=s*PI/2
+    const a=s*(forward&&v4?110*DEG:PI/2)
     const matrix=yaw(a-PI/2,...polar(a,radius,base))
     fittings.at(matrix,()=>{
       fittings.add(fairing,0x797c7d)
@@ -89,7 +116,7 @@ export function makeFlaps(root:Group, material:MeshStandardMaterial, fittings:Pa
     })
     return matrix
   })
-  const mesh=instances(root,blade.geometry(),material,pivot,forward?'Forward flaps & catch shoes':'Aft flaps · 180°')
+  const mesh=instances(root,blade.geometry(),material,pivot,forward?(v4?'Forward flaps · 140°':'Forward flaps & catch shoes'):'Aft flaps · 180°')
   const tmp=new Matrix4()
   const previous=[NaN,NaN]
   return (angles:number[])=>{

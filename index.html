@@ -27,7 +27,7 @@ THE SOFTWARE.
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#11161a">
-    <title>STARBASE PAD 2 — STARSHIP V3</title>
+    <title>STARBASE PAD 2 — STARSHIP V3 &amp; V4</title>
     <link rel="icon" href="data:,">
     <script>
       // Use OfficialBench's Umami proxy only on the hosted game page.
@@ -56,7 +56,7 @@ THE SOFTWARE.
             <path d="M16 36C2 41-1 35 11 26M34 12C56 3 52 18 19 33" stroke="currentColor" stroke-width="1.7"/>
             <path d="M15 34L34 24L34 28L15 37Z" fill="#55718b"/>
           </svg>
-          <div><strong>STARBASE</strong><span>PAD 2 <em>/</em> STARSHIP V3</span></div>
+          <div><strong>STARBASE</strong><span>PAD 2 <em>/</em> STARSHIP <b id="active-vehicle">V3</b></span></div>
         </div>
         <div class="tools glass">
           <button id="lookMode" hidden></button>
@@ -77,7 +77,7 @@ THE SOFTWARE.
           <span data-en="Systems ready">系统就绪</span>
         </div>
         <fieldset>
-          <legend data-en="Starship version">星舰型号</legend>
+          <legend data-en="Launch vehicle">发射型号</legend>
           <div class="options models">
             <label>
               <input type="radio" name="vehicle" value="v3" checked>
@@ -90,13 +90,23 @@ THE SOFTWARE.
                 <path stroke="#53667b" d="M8 36h10M8 39h10M8 50h10M8 69h10M8 73h10"/>
                 <path fill="#a8b9c9" d="M4 39h18v2H4zM9 75h2v3H9zm3 0h2v3h-2zm3 0h2v3h-2z"/>
               </svg>
-              <strong>V3</strong>
+              <span class="spec"><strong>V3</strong><small>124.4 m · 33 + 6</small></span>
               <svg class="check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8"/><path d="m4.6 8 2.2 2.2 4.6-4.6" fill="none" stroke="white" stroke-width="1.6"/></svg>
             </label>
             <label>
-              <input type="radio" name="vehicle" value="v4" disabled>
-              <svg class="vehicle" viewBox="0 0 26 80" aria-hidden="true"><path d="M8 76V39H5v-2h3v-4H5l3-10V13Q9 6 13 1Q17 6 18 13v10l3 10h-3v4h3v2h-3v37ZM8 34h10M8 70h10" stroke="currentColor" fill="none" stroke-width="1.5" stroke-dasharray="3 2"/></svg>
-              <strong>V4</strong><span data-en="In development">开发中</span>
+              <input type="radio" name="vehicle" value="v4">
+              <svg class="vehicle" viewBox="0 0 26 80" aria-hidden="true">
+                <path fill="#344358" stroke="#dbe7f1" d="M9 36V11Q9 5 13 1Q17 5 17 11V36Z"/>
+                <path fill="#eff6ff" d="M9 35V11Q9 5 13 1L12 13V35Z"/>
+                <path fill="#a3b2bf" d="M9 5 7 10v2l2-1m8-6 2 5v2l-2-1M9 26 5 31v4h4m8-9 4 5v4h-4"/>
+                <path fill="#dce6ef" d="M9 39h8v36H9z"/>
+                <path fill="#8898aa" d="M14 39h3v36h-3z"/>
+                <path stroke="#53667b" d="M9 42h8M9 51h8M9 69h8M9 73h8"/>
+                <path stroke="#bbc8d5" d="m9 39 2-3 2 3 2-3 2 3"/>
+                <path fill="#a8b9c9" d="M5 43h16v2H5zM9 75h2v3H9zm3 0h2v3h-2zm3 0h2v3h-2z"/>
+              </svg>
+              <span class="spec"><strong>V4</strong><b class="beta">BETA</b><small>150 m · 33 + 9</small></span>
+              <svg class="check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8"/><path d="m4.6 8 2.2 2.2 4.6-4.6" fill="none" stroke="white" stroke-width="1.6"/></svg>
             </label>
           </div>
         </fieldset>
@@ -113,7 +123,7 @@ THE SOFTWARE.
         </fieldset>
         <div class="entry">
           <button id="enter" class="primary" type="button" data-en="Enter Starbase">进入发射场<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
-          <p data-en="Just 200+ KB gzipped. Everything is computed in real time.">整个页面仅 200+ KB（gzip 后），一切都由实时计算生成。</p>
+          <p data-en="Select Launch when you’re ready to start the countdown.">进入后，点击「点火发射」开始倒计时。</p>
         </div>
         <a id="sponsor" href="https://officialbench.com" target="_blank" rel="noopener noreferrer">
           <span data-en="Thanks to ">感谢 </span><b>officialbench</b><span data-en=" for sponsoring"> 的赞助</span>
@@ -139,11 +149,13 @@ THE SOFTWARE.
             <button data-view="lift" data-en="Tower lift">塔底电梯 <small>L0</small></button>
             <button data-view="bridge" data-en="Crew bridge">登舰栈桥 <small>L2</small></button>
             <button data-view="engines" data-en="Engine array">发动机阵列 <small>CAM 01</small></button>
+            <button data-view="upperArray" data-en="Upper stage engines">二级发动机阵列 <small>RVac</small></button>
             <button data-view="raptor" data-en="Raptor & pumps">猛禽喷管与涡轮泵 <small>RAPTOR</small></button>
             <button data-view="clamps" data-en="Hold-down clamps">发射台压紧夹具 <small>OLM</small></button>
             <button data-view="grid" data-en="Grid fins & pins">栅格翼与捕获销 <small>FINS</small></button>
             <button data-view="hotstage" data-en="Hot-stage ring">热分离环 <small>STAGE</small></button>
             <button data-view="panels" data-en="Steel skin">不锈钢蒙皮 <small>304L</small></button>
+            <button data-view="tiles" data-en="Heat shield tiles">六边形隔热瓦 <small>TPS</small></button>
             <button data-view="rail" data-en="Catch rail">捕获导轨特写 <small>CAM 05</small></button>
             <button data-view="arms" data-en="Arms & tower">机械臂与塔架 <small>OLIT</small></button>
             <button data-view="down" data-en="Tower top">塔顶俯视 <small>CAM 02</small></button>
@@ -177,7 +189,7 @@ THE SOFTWARE.
       </div>
     </dialog>
     <dialog id="floors">
-      <div class="dialog-head"><div><small>OLIT-03 &nbsp;/&nbsp; LIFT</small><h2 data-en="Select a floor">选择楼层</h2></div><button class="close" aria-label="关闭" data-label="Close"></button></div>
+      <div class="dialog-head"><div><small id="lift-id">OLIT-03 &nbsp;/&nbsp; LIFT</small><h2 data-en="Select a floor">选择楼层</h2></div><button class="close" aria-label="关闭" data-label="Close"></button></div>
       <button data-floor="3" data-en="L3　Observation deck">L3　塔顶观景层 <small>132 m</small></button>
       <button data-floor="2" data-en="L2　Crew bridge">L2　登舰栈桥 <small>124 m</small></button>
       <button data-floor="1" data-en="L1　Launch mount">L1　发射台层 <small>20 m</small></button>

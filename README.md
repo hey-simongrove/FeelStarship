@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/github/stars/hey-simongrove/FeelStarship?style=for-the-badge&logo=github&color=0F172A&labelColor=1E293B" alt="GitHub Stars" />
   </a>
   <img src="https://img.shields.io/badge/BUILD%20SIZE-200%2B%20KB%20GZIPPED-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
-  <img src="https://img.shields.io/badge/STARSHIP-V3%20LIVE%20%C2%B7%20V4%20COMING-6366F1?style=for-the-badge" alt="Starship V3 Live · V4 Coming" />
+  <img src="https://img.shields.io/badge/STARSHIP-V3%20%C2%B7%20V4%20BETA-6366F1?style=for-the-badge" alt="Starship V3 · V4 Beta" />
   <img src="https://img.shields.io/badge/CRAFTED%20WITH-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Crafted with GPT-6.3-Astra Ultra" />
 </p>
 
@@ -42,7 +42,7 @@
   <tr>
     <td align="center" width="25%">
       <h3><code>200+ KB</code></h3>
-      <sub><b>Gzipped Single HTML</b><br />~236 KB total · Zero external assets</sub>
+      <sub><b>Gzipped Single HTML</b><br />~270 KB total · Zero external assets</sub>
     </td>
     <td align="center" width="25%">
       <h3><code>33 Raptors</code></h3>
@@ -53,8 +53,8 @@
       <sub><b>Mechazilla Chopsticks</b><br />Booster catch + Ship flip &amp; restack</sub>
     </td>
     <td align="center" width="25%">
-      <h3><code>V3 → V4</code></h3>
-      <sub><b>Vehicle Roadmap</b><br />Starship V3 live · V4 in development</sub>
+      <h3><code>V3 / V4</code></h3>
+      <sub><b>Choose a vehicle</b><br />V3 by default · V4 Beta optional</sub>
     </td>
   </tr>
 </table>
@@ -65,7 +65,7 @@
 
 ## ⚡ Why It's Technically Wild
 
-Everything you see in the screenshots above — the 120-meter stainless-steel Starship V3 stack, 33 articulated Raptor engines with cooling channels and turbopumps, OLIT-03 launch tower with a working elevator and 35 switchback stairs, dual-monitor Launch Control Bunker, 3-deck walkable Starship cabin, volumetric searchlights, shock-diamond methalox plumes, real-time reflections, AgX filmic post-processing, and speed-of-sound Web Audio synthesis — compiles into **one standalone HTML file of just ~236 KB (200+ KB gzipped)**.
+Everything you see in the screenshots above — the 124.4-meter stainless-steel Starship V3 stack, 33 articulated Raptor engines with cooling channels and turbopumps, OLIT-03 launch tower with a working elevator and 35 switchback stairs, dual-monitor Launch Control Bunker, 3-deck walkable Starship cabin, volumetric searchlights, shock-diamond methalox plumes, real-time reflections, AgX filmic post-processing, and speed-of-sound Web Audio synthesis — compiles into **one standalone HTML file (~270 KB gzipped)**.
 
 - **Zero external 3D models (`.glb` / `.obj`)** — every truss, clamp, weld seam, and heat-shield tile is synthesized in pure TypeScript.
 - **Zero texture images or audio files** — PBR surfaces, environment maps, HUD iconography, and rocket rumble are procedurally computed at runtime.
@@ -74,15 +74,15 @@ Everything you see in the screenshots above — the 120-meter stainless-steel St
 
 ---
 
-## 🛸 Vehicle Support & Roadmap
+## 🛸 Vehicle selection
 
 | Vehicle | Status | Highlights |
 | :--- | :---: | :--- |
-| **Starship V3** | ![Live](https://img.shields.io/badge/LIVE-10B981?style=flat-square) | Full Super Heavy + Ship V3 stack, 33-Raptor cluster, hot-stage ring, Pad 2 OLM, OLIT-03 chopsticks, 3-deck cabin, full launch & dual-stage catch/restack |
-| **Starship V4** | ![In Development](https://img.shields.io/badge/IN%20DEVELOPMENT-F59E0B?style=flat-square) | Next-generation Starship V4 architecture & upgrades — **actively in development, coming soon!** |
+| **Starship V3** | Default | Full Super Heavy + Ship V3 stack, 33-Raptor cluster, hot-stage ring, Pad 2 OLM, OLIT-03 chopsticks, 3-deck cabin, full launch & dual-stage catch/restack |
+| **Starship V4** | Beta | 150 m stack (80 m booster + 70 m ship), 42 Raptor 4 engines (33 + 9), 99 MN peak booster thrust, 190 m tower, dual catch and restack |
 
 > [!TIP]
-> **Like what you see?** Give this repository a **⭐ Star** to support the project and get notified as soon as **Starship V4** rolls out to Starbase Pad 2!
+> In the local build, the start screen defaults to **V3**. You can switch to **V4 Beta** before entering the game. Only the selected vehicle appears on the pad. It waits there until you start the launch countdown.
 
 ---
 
@@ -93,7 +93,7 @@ Everything you see in the screenshots above — the 120-meter stainless-steel St
     <td width="50%" valign="top">
       <img src="docs/images/launch-liftoff.jpg" alt="33-Raptor Night Liftoff" width="100%" />
       <h4>🔥 Launch Sequence &amp; 33-Raptor Liftoff</h4>
-      <p>Press <code>2</code> to start the 5-second countdown. Water floods the pad at T−3.5s, inner/middle/outer Raptor rings ignite in staggered sequence at T−2.5s, and 77+ MN of thrust lifts Starship V3 through illuminated steam clouds to hot-staging separation.</p>
+      <p>Press <code>2</code> to start the countdown. V3 counts down from 5 seconds and starts the deluge at T−3.5 s. V4 counts down from 15 seconds and starts the deluge at T−6 s. Both ignite the 33 booster engines in three rings from T−2.5 s.</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/mechazilla-catch.jpg" alt="Mechazilla Chopstick Catch" width="100%" />
@@ -105,24 +105,24 @@ Everything you see in the screenshots above — the 120-meter stainless-steel St
     <td width="50%" valign="top">
       <img src="docs/images/control-bunker.jpg" alt="Launch Control Bunker" width="100%" />
       <h4>🎛️ Command from the Launch Control Bunker</h4>
-      <p>Step inside the blast-glass control room with live dual WebGL surveillance monitors, 33-channel engine status displays, and 6 glowing physical console buttons you can aim at and press (<code>E</code>) directly in first person.</p>
+      <p>Use the two live camera feeds to watch the pad. V4 adds a telemetry display for all 42 engines. Aim at one of the six physical console buttons and press <code>E</code> to operate it.</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/raptor-closeup.jpg" alt="Raptor Engine & Turbopump Close-Up" width="100%" />
       <h4>🔬 Inspect Every Raptor &amp; Airframe Detail</h4>
-      <p>Switch across 13 calibrated cameras — Raptor nozzles &amp; turbopumps, OLM hold-down clamps, grid fins &amp; catch pins, hot-stage ring, 304L stainless-steel welds, catch rails, onboard camera, and telephoto tracking.</p>
+      <p>Open <b>Cameras</b> and choose <b>Upper stage engines</b> to see the V4 cluster of three sea-level Raptors surrounded by six vacuum engines. The 15 views also cover the heat shield tiles, grid fins, hot-stage ring, hold-down clamps and catch rails.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="docs/images/ground-walk.jpg" alt="First-Person Ground Walk Beneath OLM" width="100%" />
       <h4>🚶 Walk Starbase Pad 2 at True 1:1 Scale</h4>
-      <p>Stand right beneath the Orbital Launch Mount looking straight up 120 meters of stainless steel. Ride the OLIT-03 tower elevator across L0–L3 (or climb all 35 flights of switchback stairs) and cross the L2 crew bridge.</p>
+      <p>Walk under the launch mount, ride the tower elevator from L0 to L3 or climb the switchback stairs. V3 has 35 flights and V4 has 47.</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/starship-cabin.jpg" alt="3-Deck Starship Cabin Interior" width="100%" />
       <h4>🧑‍🚀 Board the 3-Deck Starship Cabin</h4>
-      <p>Walk across the crew access arm at 124 m, press <code>E</code> to cycle the circular airlock hatch, step inside Starship V3, climb between all three decks via the central ladderwell, and look out the panoramic viewport onto Mechazilla.</p>
+      <p>Cross the L2 crew bridge at 124 m on V3 or 150 m on V4. Press <code>E</code> to open the airlock, climb the central ladder between the three decks and look out over the launch site.</p>
     </td>
   </tr>
 </table>
@@ -139,7 +139,7 @@ Everything you see in the screenshots above — the 120-meter stainless-steel St
 | Key | Action | Key | Action |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | Water deluge system | <kbd>N</kbd> / <kbd>C</kbd> | Toggle Day/Night · Hide/Show HUD |
-| <kbd>2</kbd> | Start 5s launch countdown | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Walk &amp; sprint (first-person views) |
+| <kbd>2</kbd> | Launch countdown (V3 5 s / V4 15 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Walk &amp; sprint (first-person views) |
 | <kbd>3</kbd> | Cycle surveillance feeds | <kbd>Space</kbd> / <kbd>Q</kbd> | Jump · Climb cabin ladder up / down |
 | <kbd>4</kbd> | Recover Super Heavy booster | <kbd>E</kbd> | Press console buttons, airlock &amp; lift |
 | <kbd>B</kbd> | Starship S2 reentry &amp; catch | <kbd>V</kbd> / <kbd>Esc</kbd> | Toggle mouse lock · Drag look |
@@ -152,9 +152,12 @@ Everything you see in the screenshots above — the 120-meter stainless-steel St
 
 | Recovery Target | Catch Rail Elevation | Contact Clearance | Static Hover Clearance |
 | :--- | :---: | :---: | :---: |
-| **Super Heavy Booster** | 92 m | 11.8 m above OLM | 11.45 m |
-| **Starship S2 (Empty Pad)** | 85 m | 25.5 m above OLM | 25.15 m |
-| **Starship S2 (Restack on Booster)** | 136 m | 4.2 m above hot-stage ring | 3.85 m |
+| **V3 · Super Heavy booster** | 92 m | 11.8 m above the mount | 11.45 m |
+| **V3 · Ship on an empty pad** | 85 m | 25.5 m above the mount | 25.15 m |
+| **V3 · Ship above the booster** | 136 m | 4.2 m above the hot-stage ring | 3.85 m |
+| **V4 · Super Heavy booster** | 100 m | 12.3 m above the mount | 11.95 m |
+| **V4 · Ship on an empty pad** | 102 m | 25.5 m above the mount | 25.15 m |
+| **V4 · Ship above the booster** | 162 m | 5.5 m above the hot-stage ring | 5.15 m |
 
 - **Catch rail damping**: Peaks at 0.4 s after contact (0.8 m booster / 0.6 m ship), rebounding smoothly to 0.35 m static compression.
 - **Rendering pipeline**: Dual precomputed day/night environment cubemaps, dynamic tower/apron reflections, depth-based ambient occlusion, bloom, AgX tone mapping, and temporal accumulation on stationary cameras.
@@ -180,7 +183,7 @@ Build the standalone single-file HTML artifact (`dist/index.html`) and run type-
 ```bash
 npm run check     # TypeScript type-check
 npm test          # Automated simulation & geometry tests
-npm run build     # Outputs a single self-contained dist/index.html (~236 KB gzipped)
+npm run build     # Outputs a single self-contained dist/index.html (~270 KB gzipped)
 ```
 
 Only the [hosted game](https://officialbench.com/game/feelstarship) counts page views through OfficialBench's Umami Cloud proxy. The tracker omits query strings and URL fragments. Local builds and offline copies make no analytics requests.
@@ -221,6 +224,6 @@ The hosted page needs the CSP in [deploy/game.conf](deploy/game.conf) to load `/
 
 <br /><br />
 
-<sub>If FeelStarship gave you goosebumps, drop a <b>⭐ Star</b> on <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> — Starship V4 is next on the pad.</sub>
+<sub>If FeelStarship gave you goosebumps, drop a <b>⭐ Star</b> on <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a>.</sub>
 
 </div>

@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/github/stars/hey-simongrove/FeelStarship?style=for-the-badge&logo=github&color=0F172A&labelColor=1E293B" alt="GitHub Stars" />
   </a>
   <img src="https://img.shields.io/badge/TAMA%C3%91O-200%2B%20KB%20GZIP-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
-  <img src="https://img.shields.io/badge/STARSHIP-V3%20DISPONIBLE%20%C2%B7%20V4%20PRONTO-6366F1?style=for-the-badge" alt="Starship V3 disponible · V4 pronto" />
+  <img src="https://img.shields.io/badge/STARSHIP-V3%20%C2%B7%20V4%20BETA-6366F1?style=for-the-badge" alt="Starship V3 · V4 Beta" />
   <img src="https://img.shields.io/badge/CREADO%20CON-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Creado con GPT-6.3-Astra Ultra" />
 </p>
 
@@ -42,7 +42,7 @@
   <tr>
     <td align="center" width="25%">
       <h3><code>200+ KB</code></h3>
-      <sub><b>HTML Único (Gzip)</b><br />~236 KB totales · Cero assets externos</sub>
+      <sub><b>HTML Único (Gzip)</b><br />~270 KB totales · Cero assets externos</sub>
     </td>
     <td align="center" width="25%">
       <h3><code>33 Raptors</code></h3>
@@ -53,8 +53,8 @@
       <sub><b>Brazos Mechazilla</b><br />Booster + Ship con reensamblaje</sub>
     </td>
     <td align="center" width="25%">
-      <h3><code>V3 → V4</code></h3>
-      <sub><b>Hoja de Ruta</b><br />Starship V3 lista · V4 en desarrollo</sub>
+      <h3><code>V3 / V4</code></h3>
+      <sub><b>Selección de vehículo</b><br />V3 por defecto · V4 Beta opcional</sub>
     </td>
   </tr>
 </table>
@@ -65,7 +65,7 @@
 
 ## ⚡ Ingeniería Extrema: Todo en Solo 200+ KB
 
-Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidable de 120 metros, 33 motores Raptor con canales de refrigeración y turbobombas, la torre OLIT-03 con ascensor funcional y 35 tramos de escaleras, el búnker de control con monitores en vivo, la cabina interior explorable de 3 cubiertas, reflectores nocturnos volumétricos, penachos metalox con diamantes de choque, reflejos dinámicos, mapeo tonal cinematográfico AgX y audio sintetizado con retardo a la velocidad del sonido — cabe en **un solo archivo HTML de apenas ~236 KB (200+ KB comprimido con gzip)**.
+Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidable de 124,4 metros, 33 motores Raptor con canales de refrigeración y turbobombas, la torre OLIT-03 con ascensor funcional y 35 tramos de escaleras, el búnker de control con monitores en vivo, la cabina interior explorable de 3 cubiertas, reflectores nocturnos volumétricos, penachos metalox con diamantes de choque, reflejos dinámicos, mapeo tonal cinematográfico AgX y audio sintetizado con retardo a la velocidad del sonido — cabe en **un solo archivo HTML de unos 270 KB comprimido con gzip**.
 
 - **Cero modelos 3D externos (`.glb` / `.obj`)** — cada viga, abrazadera, costura de soldadura y loseta térmica se genera en TypeScript puro.
 - **Cero imágenes o archivos de audio** — materiales PBR, mapas de entorno, iconos y el rugido de los motores se sintetizan en tiempo real.
@@ -74,15 +74,15 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
 
 ---
 
-## 🛸 Vehículos Compatibles y Hoja de Ruta
+## 🛸 Elige tu vehículo
 
 | Vehículo | Estado | Detalles |
 | :--- | :---: | :--- |
-| **Starship V3** | ![Disponible](https://img.shields.io/badge/DISPONIBLE-10B981?style=flat-square) | Conjunto completo Super Heavy + Ship V3, 33 motores Raptor, anillo de separación en caliente, plataforma Pad 2, brazos OLIT-03, cabina de 3 niveles, lanzamiento y doble captura/reensamblaje |
-| **Starship V4** | ![En desarrollo](https://img.shields.io/badge/EN%20DESARROLLO%20%C2%B7%20PRONTO-F59E0B?style=flat-square) | Arquitectura de nueva generación Starship V4 — **actualmente en desarrollo, ¡muy pronto disponible!** |
+| **Starship V3** | Por defecto | Conjunto completo Super Heavy + Ship V3, 33 motores Raptor, anillo de separación en caliente, plataforma Pad 2, brazos OLIT-03, cabina de 3 niveles, lanzamiento y doble captura/reensamblaje |
+| **Starship V4** | Beta | 150 m de altura (propulsor de 80 m y nave de 70 m), 42 motores Raptor 4 (33 + 9), empuje máximo de 99 MN en la primera etapa, torre de 190 m, captura y reensamblaje de ambas etapas |
 
 > [!TIP]
-> **¿Te impresionó?** Regálanos una **⭐ Star** en GitHub para apoyar el proyecto y enterarte en cuanto **Starship V4** llegue a Starbase Pad 2.
+> En la versión local, la pantalla de inicio muestra **V3** por defecto. Puedes cambiar a **V4 Beta** antes de entrar en el juego. Solo aparece el vehículo elegido, que permanece en la plataforma hasta que inicies la cuenta atrás.
 
 ---
 
@@ -93,7 +93,7 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="Despegue Nocturno con 33 Motores Raptor" width="100%" />
       <h4>🔥 Ignición de 33 Raptors y Lanzamiento Completo</h4>
-      <p>Inicia la cuenta regresiva de 5 s (<code>2</code>). El diluvio de agua se activa en T−3.5 s, los anillos interior, medio y exterior encienden en secuencia desde T−2.5 s y más de 77 MN de empuje elevan a Starship V3 entre nubes de vapor iluminadas hasta la separación en caliente.</p>
+      <p>Pulsa <code>2</code> para iniciar la cuenta atrás. En V3 dura 5 s y el sistema de agua se activa en T−3,5 s. En V4 dura 15 s y el agua comienza a fluir en T−6 s. En ambos modelos, los tres anillos de 33 motores en total se encienden en secuencia desde T−2,5 s.</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="Captura Aérea con Mechazilla" width="100%" />
@@ -105,24 +105,24 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
     <td width="50%" valign="top">
       <img src="../images/control-bunker.jpg" alt="Búnker de Control de Lanzamiento" width="100%" />
       <h4>🎛️ Dirige la Misión desde el Búnker de Control</h4>
-      <p>Entra a la sala de control con ventanales blindados, dos monitores WebGL en vivo, telemetría de los 33 motores y 6 botones físicos iluminados que puedes apuntar y accionar (<code>E</code>) en primera persona.</p>
+      <p>Observa la plataforma a través del cristal blindado y de dos cámaras en directo. En V4, el panel muestra la telemetría de los 42 motores. Apunta a uno de los seis botones físicos y pulsa <code>E</code> para activarlo.</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/raptor-closeup.jpg" alt="Primer Plano de Motores Raptor" width="100%" />
-      <h4>🔬 Inspecciona Cada Detalle con 13 Cámaras</h4>
-      <p>Alterna entre toberas y turbobombas Raptor, abrazaderas de sujeción, aletas de rejilla, anillo hot-stage, láminas de acero 304L, rieles de captura, cámara a bordo y seguimiento teleobjetivo.</p>
+      <h4>🔬 Inspecciona Cada Detalle con 15 Cámaras</h4>
+      <p>En <b>Cameras</b>, elige <b>Upper stage engines</b> para ver los tres motores Raptor de nivel del mar rodeados de seis motores de vacío en V4. Las 15 vistas también muestran las losetas térmicas, las aletas de rejilla, el anillo de separación, las abrazaderas y los rieles de captura.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <img src="../images/ground-walk.jpg" alt="Caminata en Primera Persona bajo la Plataforma" width="100%" />
       <h4>🚶 Recorre Starbase Pad 2 a Escala Real 1:1</h4>
-      <p>Párate bajo el soporte de lanzamiento mirando hacia arriba los 120 metros de acero inoxidable. Sube en el ascensor de la torre OLIT-03 entre L0 y L3 (o sube los 35 tramos de escaleras) hasta la pasarela de tripulación L2.</p>
+      <p>Camina bajo el soporte de lanzamiento o sube de L0 a L3 en el ascensor. También puedes subir por las escaleras, con 35 tramos en V3 y 47 en V4.</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/starship-cabin.jpg" alt="Cabina Interior de Starship de 3 Niveles" width="100%" />
       <h4>🧑‍🚀 Explora la Cabina Starship de 3 Cubiertas</h4>
-      <p>Cruza el brazo de acceso a 124 m de altura, pulsa <code>E</code> para abrir la escotilla circular, entra en Starship V3, sube por la escalera central entre los tres niveles y contempla Mechazilla desde el mirador panorámico.</p>
+      <p>Cruza la pasarela de L2 a 124 m en V3 o a 150 m en V4. Pulsa <code>E</code> para abrir la escotilla, recorre las tres cubiertas por la escalera central y contempla la base desde el mirador panorámico.</p>
     </td>
   </tr>
 </table>
@@ -139,7 +139,7 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
 | Tecla | Acción | Tecla | Acción |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | Sistema de diluvio de agua | <kbd>N</kbd> / <kbd>C</kbd> | Día/Noche · Ocultar/Mostrar HUD |
-| <kbd>2</kbd> | Iniciar cuenta regresiva (5 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Caminar y correr (primera persona) |
+| <kbd>2</kbd> | Cuenta atrás (V3 5 s / V4 15 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Caminar y correr (primera persona) |
 | <kbd>3</kbd> | Cambiar cámaras de vigilancia | <kbd>Space</kbd> / <kbd>Q</kbd> | Saltar · Subir / bajar escalera interior |
 | <kbd>4</kbd> | Recuperar propulsor Super Heavy | <kbd>E</kbd> | Botones de consola, escotilla y ascensor |
 | <kbd>B</kbd> | Reentrada y captura de Starship | <kbd>V</kbd> / <kbd>Esc</kbd> | Bloquear ratón · Volver a arrastrar |
@@ -159,7 +159,7 @@ npm run dev       # Inicia el servidor local de desarrollo
 ```bash
 npm run check     # Comprobación de tipos TypeScript
 npm test          # Pruebas automatizadas de simulación
-npm run build     # Genera un único archivo dist/index.html (~236 KB gzip)
+npm run build     # Genera un único archivo dist/index.html (~270 KB gzip)
 ```
 
 ---
@@ -196,6 +196,6 @@ npm run build     # Genera un único archivo dist/index.html (~236 KB gzip)
 
 <br /><br />
 
-<sub>Si FeelStarship te puso la piel de gallina, déjanos una <b>⭐ Star</b> en <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> — Starship V4 es la siguiente en plataforma.</sub>
+<sub>Si FeelStarship te puso la piel de gallina, déjanos una <b>⭐ Star</b> en <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a>.</sub>
 
 </div>

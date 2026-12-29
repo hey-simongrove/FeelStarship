@@ -4,11 +4,12 @@ import {
 } from 'three'
 import { conePath } from './plume'
 import { gimbalEngines } from './recovery'
-import { PI, TAU, polar } from './shipParts'
+import { upperMounts } from './raptors'
+import { V3, type Vehicle } from './vehicle'
 
-/** Six volumes in upper-stage coordinates. The mesh bounds each exhaust jet;
+/** Exhaust volumes in upper-stage coordinates. The mesh bounds each exhaust jet;
  * its surface is never drawn as the visible edge of the flame. */
-export function createUpperPlume(ship: Group, textures: Record<string, Texture>) {
+export function createUpperPlume(ship: Group, textures: Record<string, Texture>, vehicle:Vehicle=V3) {
   const clock = { value: 0 }, rarefaction = { value: 0 }, start = { value: 1 }
   const fading={value:-1}, ember={value:0}
   const material = new ShaderMaterial({
@@ -25,7 +26,7 @@ export function createUpperPlume(ship: Group, textures: Record<string, Texture>)
         afterglow = id==fading ? ember : 0.;
         float phase = id * 2.39996;
         float power = smoothstep(-.19, .8, start - .15 * vacuum);
-        float throat = mix(.622, 1.122, vacuum);
+        float throat = mix(${vehicle.id==='V4'?'.632':'.622'}, 1.122, vacuum);
         float lengthM = mix(29., 37., vacuum) * (1. + .46 * rarefaction)
                       * (.16 + .84 * power) * (1. + .021 * sin(phase + clock * 14.));
         if(afterglow>0.) lengthM *= .14 * afterglow;
@@ -114,15 +115,11 @@ export function createUpperPlume(ship: Group, textures: Record<string, Texture>)
       }`,
   })
 
-  const jets = new InstancedMesh(new CylinderGeometry(1, 1, 1, 32, 1, false), material, 6)
-  jets.name = 'Starship · Raptor 3 / RVac exhaust'
+  const jets = new InstancedMesh(new CylinderGeometry(1, 1, 1, 32, 1, false), material, vehicle.upperEngines)
+  jets.name = 'Starship '+vehicle.id+' / sea level + RVac exhaust'
   const matrix = new Matrix4()
-  for (let i = 0; i < 3; i++) {
-    const a = i * TAU / 3
-    // Match the repeated SL + RVac assembly in raptors.ts, down to the lip offsets.
-    jets.setMatrixAt(i, matrix.makeTranslation(...polar(a, .89, .05)))
-    jets.setMatrixAt(i+3, matrix.makeTranslation(...polar(a + PI/3, 2.87, .03)))
-  }
+  const {sea,vacuum}=upperMounts(vehicle)
+  sea.concat(vacuum).forEach((mount,i)=>jets.setMatrixAt(i,matrix.copyPosition(mount)))
   // Vertex expansion extends far beyond the unit cylinder's CPU-side bounds.
   jets.boundingSphere = new Sphere(new Vector3(0, -27, 0), 34)
   jets.visible = false

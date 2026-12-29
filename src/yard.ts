@@ -1,3 +1,4 @@
+import type { LaunchSite } from './launchSite'
 import { CanvasTexture } from 'three'
 import { seeded } from './textures'
 import { sunDirection } from './environment'
@@ -16,7 +17,7 @@ export const sheds=Array.from({length:46},(_,i)=>({
 // Pack the apron (6 px/m) and the western service yard (2 px/m) into a
 // single mipmapped mask. All marks follow world coordinates, including the
 // footprints of the instanced buildings. No coplanar decals or depth bias.
-export function yardTexture(){
+export function yardTexture({trenchX,trenchZ,v4}:LaunchSite){
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=1024
   const ctx=canvas.getContext('2d')!
@@ -26,22 +27,31 @@ export function yardTexture(){
   ctx.setTransform(6,0,0,6,512,384)
   // Red: graduated contact darkening, green: rubber and soot, blue: paint.
   function footing(x:number,z:number,w:number,d:number,r:number){
-    ctx.fillStyle='rgb(32,0,0)'
-    for(const u of [1,.64,.38,.19,.08,.025]){
+    for(const [u,density] of [[1,5],[.79,9],[.57,16],[.4,21],[.26,27],[.15,34],[.071,42],[.02,48]]){
+      ctx.fillStyle='rgb('+density+',0,0)'
       const margin=r*u
       ctx.fillRect(x-w/2-margin,z-d/2-margin,w+margin*2,d+margin*2)
     }
   }
+  const manifold=v4?-100.5:-94.5
+  const rackLength=-28-manifold, bays=Math.ceil(rackLength/6)
   for(const sign of [-1,1]){
     for(const side of [-1,1]){
       footing(8.43*side,9*sign,3.46,3.06,1.5)
       footing(5.5*side,-18.5+5.5*sign,2.35,2.35,1.6)
       footing(54*side,39*sign,.44,.44,.65)
+      footing(5.7*side,11.88*sign,.94,.16,.32)
     }
+    footing(6.14*sign,-18.5,.56,11.5,1.6)
     for(let i=0;i<=4;i++)footing(-28+1.95*sign,-38+i*5,.91,.96,.78)
-    for(let i=4;i<=12;i++)footing(-94.5+i*66.5/12,-38+1.95*sign,.91,.96,.82)
-    footing(0,7.33*sign,70,.51,.62)
+    for(let i=0;i<=bays;i++){
+      const x=manifold+i*rackLength/bays
+      if(x> -80)footing(x,-38+1.95*sign,.91,.96,.82)
+    }
+    for(let i=0;i<=2;i++)footing(-21+6*i,-13+1.95*sign,.91,.96,.75)
+    footing(0,(trenchZ+.33)*sign,2*trenchX,.51,.62)
   }
+  footing(0,-24.4,11.97,.64,1.55)
   footing(-28,-14,14.47,10.04,2.6)
   for(const {x,z} of cargo)footing(x,z,8.89,2.77,.84)
 
@@ -50,7 +60,7 @@ export function yardTexture(){
   ctx.strokeStyle='rgb(0,0,228)'
   ctx.setLineDash([1.35,.55])
   ctx.lineWidth=.2
-  ctx.strokeRect(-36.2,-8.15,72.4,16.3)
+  ctx.strokeRect(-trenchX-1.2,-trenchZ-1.15,2*trenchX+2.4,2*trenchZ+2.3)
   ctx.setLineDash([])
   for(const sign of [-1,1]){
     ctx.lineCap='round'
@@ -78,14 +88,29 @@ export function yardTexture(){
     ctx.lineWidth=.2
     for(let i=0;i<7;i++){
       ctx.beginPath()
-      ctx.moveTo(34.7*sign,-5.8+i*1.74)
-      ctx.lineTo(36*sign,-4.5+i*1.74)
+      ctx.moveTo((trenchX-.3)*sign,-5.8+i*1.74)
+      ctx.lineTo((trenchX+1)*sign,-4.5+i*1.74)
       ctx.stroke()
     }
   }
 
   ctx.fillStyle='rgb(0,0,184)'
   for(let i=0;i<=4;i++)ctx.fillRect(34+i*10,24,.19,3.2)
+
+  // Short corner markings keep the mobile cranes clear of the four
+  // column footings. Leave a broken perimeter outside the service doors.
+  ctx.strokeStyle='rgb(0,0,173)'
+  ctx.lineWidth=.158
+  for(const x of [-1,1])for(const z of [-1,1]){
+    ctx.beginPath()
+    ctx.moveTo(x*12.4,z*8.5)
+    ctx.lineTo(x*12.4,z*11.96)
+    ctx.lineTo(x*9.7,z*11.96)
+    ctx.stroke()
+  }
+  ctx.setLineDash([1.8,.7])
+  ctx.strokeRect(34,23.95,39,23.54)
+  ctx.setLineDash([])
 
   // Residue collects below the service racks, at the mount feet and at the
   // wash drains. The irregular edges are baked once and filtered with distance.
