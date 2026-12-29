@@ -1,14 +1,16 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { Vector3 } from 'three'
+import { Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3 } from 'three'
 import { COUNTDOWN_SECONDS, Mission, clockLabel } from '../src/flight'
 import { Soundscape } from '../src/audio'
+import { makeFlaps } from '../src/flaps'
+import { Parts } from '../src/shipParts'
 
 test('the primary control follows the full mission and waits through automatic phases',()=>{
   const m=new Mission()
   assert.equal(m.primaryAction,'launch')
   m.launch()
-  m.update(9.6)
+  m.update(COUNTDOWN_SECONDS-.4)
   assert.equal(m.primaryAction,'abort')
   m.reset()
   assert.equal(m.primaryAction,'launch')
@@ -43,24 +45,29 @@ test('water, staggered ignition, release and reset',()=>{
   m.manualWater=true
   m.update(1)
   assert.equal(m.wet,1)
-  assert.equal(m.clock,-10)
+  assert.equal(m.clock,-5)
   m.reset()
   assert.equal(m.wet,0)
-  assert.equal(clockLabel(m.clock),'T−00:10.0')
+  assert.equal(clockLabel(m.clock),'T−00:05.0')
   assert.equal(m.bridge,0)
   assert.equal(m.spread,1)
   m.launch()
   m.update(1)
+  assert.equal(m.phase,'COUNTDOWN')
   assert.ok(m.bridge>0&&m.bridge<1)
-  m.update(2.9)
   assert.ok(m.spread>1&&m.spread<32)
   assert.equal(m.water,false)
+  m.update(.5)
+  assert.equal(m.phase,'DELUGE')
   assert.equal(m.bridge,1)
-  m.update(.3)
   assert.equal(m.water,true)
-  assert.ok(m.wet>0)
-  for(const [at,count] of [[-2.6,0],[-2.45,3],[-2.1,13],[-1.7,33],[-.1,33]]){
+  m.update(.9)
+  assert.equal(m.wet,1)
+  assert.equal(m.engines,0)
+  for(const [at,count] of [[-2.5,3],[-2.2,13],[-1.8,33],[-.1,33]]){
     m.update(at-m.clock)
+    assert.equal(m.phase,'IGNITION')
+    assert.equal(m.spread,32)
     assert.equal(m.engines,count)
     assert.equal(m.position.y,20)
     assert.equal(m.upper.y,92.3)
@@ -75,15 +82,19 @@ test('water, staggered ignition, release and reset',()=>{
   assert.deepEqual(m,new Mission())
 })
 
-test('launch and restart both lift off after ten seconds',()=>{
+test('launch and restart both lift off after five seconds',()=>{
   const m=new Mission()
   m.launch()
-  m.update(5)
+  m.update(4)
   m.reset()
   for(let i=0;i<2;i++){
     m.launch()
-    assert.equal(m.clock,-10)
-    m.update(9.99)
+    assert.equal(m.clock,-5)
+    assert.equal(m.bridge,0)
+    assert.equal(m.spread,1)
+    assert.equal(m.water,false)
+    assert.equal(m.engines,0)
+    m.update(4.99)
     assert.equal(m.mode,'count')
     assert.equal(m.spread,32)
     m.update(.01)
@@ -156,6 +167,7 @@ function verifyApproach(m:Mission,window:number,counts:number[]){
     assert.ok(m.spread<=spread&&spread-m.spread<=16/120+.00001)
     if(m.spread>0&&m.spread<32){
       assert.ok(m.pinGap>0&&m.pinGap<=window)
+      if(m.shipReturn)assert.deepEqual(m.flaps.slice(0,2),[0,0])
       assert.ok(Math.hypot(m.body.x,m.body.z+4.5)<2.5)
       assert.ok(m.motion.y<0)
       closing=true
@@ -182,6 +194,7 @@ function verifySuspension(m:Mission,peak:number,wait:number){
     m.update(1/120)
     assert.equal(m.canLower,i===wait*120)
     assert.ok(m.clearance>=clearance-peak-.001)
+    if(m.shipReturn)assert.deepEqual(m.flaps.slice(0,2),[0,0])
     for(const x of [-5,5]){
       const pin=new Vector3(x,m.pin,0).applyQuaternion(m.orientation).add(m.body)
       near(pin.y,m.railY)
@@ -197,6 +210,63 @@ function verifySuspension(m:Mission,peak:number,wait:number){
   near(m.clearance,clearance-.35)
   assert.equal(m.mode,'caught')
 }
+
+test('the ship decelerates through peak heating before the subsonic belly flop',()=>{
+  const m=new Mission()
+  m.recover(true)
+  assert.equal(m.heating,0)
+  assert.ok(m.upper.y>80000&&m.motion.z>7000)
+  let lastHeight=m.upper.y, lastSpeed=m.motion.length()
+  for(let i=1;i<=16*120;i++){
+    m.update(1/120)
+    assert.ok(m.upper.y<lastHeight)
+    const speed=m.motion.length()
+    if(i<13*120)assert.ok(speed<lastSpeed)
+    if(i===8*120)assert.ok(m.heating>.95&&m.skinHeat>.7&&m.upperEngines===0)
+    if(i===12*120)assert.ok(m.heating===0&&m.skinHeat>.2)
+    if(speed>343)assert.equal(m.boom,null)
+    lastHeight=m.upper.y
+    lastSpeed=speed
+  }
+  assert.ok(m.boom&&m.motion.length()<85)
+  assert.ok(m.flaps.every(angle=>angle>=0&&angle<30))
+  m.reset()
+  assert.equal(m.skinHeat,0)
+})
+
+test('both deployed flap shoes bear on the pads and hook outside the rails',()=>{
+  const m=new Mission(),root=new Group()
+  const update=makeFlaps(root,new MeshStandardMaterial(),new Parts(),true)
+  const blades=root.children[0] as InstancedMesh
+  const matrix=new Matrix4(),p=new Vector3()
+  const vertices=blades.geometry.attributes.position
+  m.recover(true)
+  m.update(35)
+  assert.ok(m.flaps[0]>0&&m.flaps[0]<65&&m.flaps[0]===m.flaps[1])
+  assert.equal(m.spread,32)
+  m.update(7)
+  for(const dt of [0,.4,1,8.6,12]){
+    if(m.canLower)m.lower()
+    m.update(dt)
+    update(m.flaps)
+    for(let side=0;side<2;side++){
+      blades.getMatrixAt(side,matrix)
+      let inside=Infinity,outside=0,lip=Infinity
+      for(let i=0;i<vertices.count;i++){
+        p.fromBufferAttribute(vertices,i).applyMatrix4(matrix).applyQuaternion(m.orientation).add(m.body)
+        const x=p.x*(side===0?1:-1)
+        if(p.y<m.railY-.002)lip=Math.min(lip,x)
+        if(Math.abs(p.y-m.railY)<.002){
+          assert.ok(Math.abs(p.z-m.sled)<.16)
+          inside=Math.min(inside,x)
+          outside=Math.max(outside,x)
+        }
+      }
+      assert.ok(inside>=4.75&&outside<=5.71&&outside-inside>.8)
+      assert.ok(lip>6.27&&lip<6.4)
+    }
+  }
+})
 
 test('solo ship reentry, belly-first flip, staged cutoff, suspended capture and transfer',()=>{
   const m=new Mission()

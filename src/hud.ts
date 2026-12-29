@@ -115,8 +115,11 @@ export function telemetry(m:Mission){
     speed.textContent=(upper?m.upperVelocity.y:m.velocity.y).toFixed(1)+' m/s'
     power.textContent=force.toFixed(1)+' MN'
     ui.guidance.hidden=!m.recovering
-    if(m.recovering){
-      const gap=m.mode==='return'?t('距导轨 ','To rail ')+Math.max(0,m.pinGap).toFixed(1)+' m'
+    if(name==='DEORBIT'||name==='PLASMA ENTRY'){
+      ui.guidance.textContent=t('空速 ','Airspeed ')+(m.motion.length()/1000).toFixed(2)+' km/s  ·  '
+        +t('俯仰 ','Pitch ')+m.pitch.toFixed(0)+'°  ·  '+m.engines+'/6'
+    }else if(m.recovering){
+      const gap=m.mode==='return'?(m.shipReturn?t('前翼距导轨 ','Flap to rail '):t('距导轨 ','To rail '))+Math.max(0,m.pinGap).toFixed(1)+' m'
         :t('净空 ','Clearance ')+Math.max(0,m.clearance).toFixed(1)+' m'
       ui.guidance.textContent=gap+'  ·  '+t('臂角 ','Arms ')+m.spread.toFixed(0)+'°  ·  '+m.engines+'/'+(m.shipReturn?6:33)
         +(m.shipReturn?'  ·  '+t('俯仰 ','Pitch ')+m.pitch.toFixed(0)+'°':'')

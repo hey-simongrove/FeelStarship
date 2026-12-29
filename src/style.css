@@ -194,15 +194,23 @@ dialog button[data-floor]{background:#ffffff0f;height:46px;margin-top:8px;font-s
   #touch #descend{bottom:calc(35% - 54px)}
 }
 
-#readout:has(#guidance:not([hidden])){display:grid;grid-template-columns:auto auto auto;row-gap:8px;border-radius:15px}
+#readout:has(#guidance:not([hidden])){display:grid;grid-template-columns:auto auto auto;row-gap:8px;border-radius:15px;width:max-content}
 #guidance{grid-column:1/-1;color:#9af4db;text-align:center;border-top:1px solid #ffffff29;padding-top:7px}
+/* Keep the nose and forward flaps visible as the camera moves in. */
+#toast:has(+ #readout:not([hidden]) #guidance:not([hidden])){top:auto;bottom:max(100px,env(safe-area-inset-bottom) + 70px)}
+@media(max-width:870px){
+  #toast:has(+ #readout:not([hidden]) #guidance:not([hidden])){bottom:max(132px,env(safe-area-inset-bottom) + 116px)}
+}
 @media(max-width:970px){
   #readout:has(#guidance:not([hidden])){top:68px;font-size:10px;column-gap:10px}
+}
+@media(min-width:710px) and (max-width:970px){
+  #readout:has(#guidance:not([hidden])){left:var(--edge);transform:none;top:78px}
 }
 @media(max-width:510px){
   #start{min-width:120px;font-size:12px;padding:0 14px}
   #readout:has(#guidance:not([hidden])){max-width:96vw}
-  #guidance{white-space:normal;line-height:1.4}
+  #guidance{white-space:normal;word-break:keep-all;text-wrap:balance;line-height:1.4}
 }
 nav:has(#angles:not([hidden])){z-index:3}
 

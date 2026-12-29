@@ -4,16 +4,17 @@ import { createBoosterPlume } from './plume'
 import { purgePort } from './airframe'
 import { seeded } from './textures'
 import { sunDirection } from './environment'
-import { BEARING_HEIGHT } from './recovery'
+import { BEARING_HEIGHT, DEG } from './recovery'
 import { smooth, terrainHeight } from './terrain'
-import { type LampHalo } from './tower'
+import { armPivot, type LampHalo } from './tower'
 
 export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamps:readonly LampHalo[]){
   const night={value:0}, glow={value:0}
   const updateJets=createBoosterPlume(scene,tex.fields)
   const mat=new Matrix4()
   const fireLight=new PointLight(0xff8a32,0,450,2)
-  scene.add(fireLight)
+  const armLight=new PointLight(0xffe3bd,0,26,2)
+  scene.add(fireLight,armLight)
 
   const COUNT=1600
   const seeds=seeded(1123)
@@ -244,6 +245,11 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
     updateJets(t,mission)
     fireLight.position.set(0,-9,0).applyQuaternion(mission.orientation).add(mission.body)
     fireLight.intensity=glow.value*(mission.shipReturn?90000:42000)+950*n*(mission.body.y<35?1:0)
+    // Illuminate the windward ceramic and the underside of the incoming
+    // flaps from the front of the carriage, opposite the cool work light.
+    const angle=mission.spread*.5*DEG
+    armLight.position.set(-armPivot(mission.spread)-15.6*Math.sin(angle),mission.railY+1.4,-10.6+15.6*Math.cos(angle))
+    armLight.intensity=mission.shipReturn?510*n*smooth(60,15,mission.pinGap)*(1-smooth(0,12,mission.sled)):0
     halos.visible=n>.001||f>0; beams.visible=n>.001
     if(beams.visible)aimBeams(mission.armsY-BEARING_HEIGHT)
     const size=mission.shipReturn?87:29+58*Math.sqrt(f)

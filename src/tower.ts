@@ -35,7 +35,8 @@ const concrete = 0x918b82
 const Paint = 0, Metal = 1, Cement = 2, Wet = 3, Lamp = 4, Frost = 5, LED = 6, Rubber = 7
 const WireRope = 8, Warning = 9, Chrome = 10
 const hoseBlack = 0x1b2022, boltZinc = 0xb4b5a9, mill = 0x485059
-const pivotX=5.72, armPivot=(spread:number)=>pivotX+2.65*spread/32
+const pivotX=5.72
+export const armPivot=(spread:number)=>pivotX+2.65*spread/32
 const workLights=[7.14,16.55,24.31]
 const V = (p: Point) => new Vector3(...p)
 const Y = new Vector3(0, 1, 0)
@@ -1200,12 +1201,12 @@ function mechanisms(k: Kit) {
       k.bolt([.146*s,-.01,z],[0,1,0],.045,mill)
       if(z>=0)k.bolt([.552*s,-.138,z],[s,0,0],.04)
     }
-    // The inboard bearing face runs from ±4.75 m to ±5.25 m.
-    k.box(-.72*s,-.025,0,.5,.05,2.44,black,Rubber)
+    // The inboard pad takes either a booster pin or the broader flap shoe.
+    k.box(-.49*s,-.025,0,.96,.05,2.44,black,Rubber)
     k.box(.15*s,-.03,0,.42,.04,2.38,zinc,Metal)
-    for(const dz of [-1.15,1.15])k.box(-.33*s,-.03,dz,.24,.06,.12,yellow)
+    for(const dz of [-1.15,1.15])k.box(-.33*s,-.028,dz,.24,.06,.12,yellow)
     // The barrel and cradle ride the damped rail. Only the polished ram and
-    // crosshead extend. Their nose stops against the 0.30 m catch pin.
+    // crosshead extend. Both journals and shoes have a 0.30 m contact width.
     const ramX=.414*s
     k.box(ramX,-.214,1.674,.298,.16,1.412,mill)
     k.gusset([ramX,-.285,1.034],[0,0,1.155],[0,-.285,0],.101,steel)

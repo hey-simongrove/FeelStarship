@@ -1,4 +1,5 @@
 import { onLanguageChange } from './locale'
+import { COUNTDOWN_SECONDS } from './flight'
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute, Group,
   Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Texture, TorusGeometry,
@@ -627,7 +628,7 @@ export function createBunker(_textures:Record<string,Texture>,feeds:Texture[]) {
     displays.update(s)
     const dt=Math.max(0,Math.min(.15,s.time-last))
     last=s.time
-    const launch=s.pressed===1||s.t> -10
+    const launch=s.pressed===1||s.t> -COUNTDOWN_SECONDS
     open+=((launch?1:0)-open)*(1-Math.exp(-dt*11))
     launchHinge.rotation.x=-open*1.77
     buttons.forEach((key,i)=>{

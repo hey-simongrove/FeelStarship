@@ -1,10 +1,11 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { Color, Group, InstancedMesh, Matrix4, Scene, Texture, Vector3, type WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { Color, Group, InstancedMesh, Matrix4, Mesh, Scene, ShaderMaterial, Texture, Vector3, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { purgePort } from '../src/airframe'
 import { launchEffects } from '../src/effects'
 import { createBoosterPlume } from '../src/plume'
-import { Mission } from '../src/flight'
+import { createPlasma } from '../src/plasma'
+import { COUNTDOWN_SECONDS, Mission } from '../src/flight'
 import { towerReflection } from '../src/reflections'
 
 test('booster exhaust tracks the firing rings, cuts off at staging and relights only for booster landing',()=>{
@@ -20,7 +21,7 @@ test('booster exhaust tracks the firing rings, cuts off at staging and relights 
     assert.ok(jets.position.equals(m.position)&&jets.quaternion.equals(m.attitude))
   }
   m.launch()
-  check(7,0)
+  check(COUNTDOWN_SECONDS-3,0)
   check(.6,3)
   check(.4,13)
   check(1,33)
@@ -35,6 +36,38 @@ test('booster exhaust tracks the firing rings, cuts off at staging and relights 
   m.recover(true)
   check(1,0)
   check(25,0)
+})
+
+test('plasma follows airspeed in ship coordinates and clears on cooldown and reset',()=>{
+  const m=new Mission(),ship=new Group()
+  const update=createPlasma(ship,new Texture())
+  const check=(visible:boolean)=>{
+    update(m)
+    assert.equal(ship.children.length,2)
+    for(const mesh of ship.children){
+      assert.equal(mesh.visible,visible)
+      if(!visible)continue
+      assert.ok(mesh instanceof Mesh&&mesh.material instanceof ShaderMaterial)
+      const {wind,heat}=mesh.material.uniforms
+      const velocity=wind.value.clone().applyQuaternion(m.upperAttitude)
+      assert.ok(velocity.distanceTo(m.motion.clone().normalize())<1e-6)
+      assert.equal(heat.value,m.heating)
+    }
+  }
+  check(false)
+  m.recover(true)
+  m.update(6)
+  check(true)
+  m.update(7)
+  check(false)
+  m.update(14)
+  check(false)
+  m.reset()
+  m.recover(true)
+  m.update(8)
+  check(true)
+  m.reset()
+  check(false)
 })
 
 test('the pad reflection catches up after motion and resets even when already stationary',()=>{

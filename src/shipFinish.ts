@@ -5,7 +5,8 @@ type Surface = 'booster' | 'ship' | 'flap'
 
 /** Brushed plate, HAZ welds and the leeward/thermal-protection boundary all
  * share a position in vehicle space. They stay on the vehicle during staging. */
-export function steelSkin(kind: Surface, grain: Texture, wear: Texture, night: { value: number }, gantry: Texture, stamp: Texture, apron: Texture) {
+export function steelSkin(kind: Surface, grain: Texture, wear: Texture, night: { value: number }, gantry: Texture,
+  stamp: Texture, apron: Texture, skinHeat:{value:number}) {
   const flap = kind === 'flap'
   const material = new MeshStandardMaterial({
     color: 0xbfc5cb, roughness: .25, metalness: .94, envMapIntensity: 1.3,
@@ -21,14 +22,16 @@ export function steelSkin(kind: Surface, grain: Texture, wear: Texture, night: {
     shader.uniforms.uSun = { value: sunDirection }
     shader.uniforms.uStamp = {value:stamp}
     shader.uniforms.uNight = night
+    shader.uniforms.uSkinHeat = skinHeat
     shader.vertexShader = 'varying vec3 vSkin; varying float vFace;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vSkin = position;
-        vFace = ${flap ? 'normal.z*(gl_InstanceID==0?1.:-1.)' : 'normal.z'};`)
+        // Only the white blade stock is tiled. Tinted catch hardware is bare metal.
+        vFace = ${flap ? 'step(.999,color.r)*normal.z*(gl_InstanceID==0?1.:-1.)' : 'normal.z'};`)
     shader.fragmentShader = `
       uniform mat3 normalMatrix; uniform sampler2D uGrain, uWear, uGantry, uStamp, uApron;
       uniform vec3 uSun;
-      uniform float uNight;
+      uniform float uNight,uSkinHeat;
       varying vec3 vSkin;
       varying float vFace;
       float plateHash(vec2 p) {
@@ -124,6 +127,11 @@ export function steelSkin(kind: Surface, grain: Texture, wear: Texture, night: {
       `)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor,.06,tile);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        ${kind==='booster'?'':`
+        float edgeHeat=${flap?'1.-smoothstep(.035,.164,abs(vSkin.z))':'smoothstep(35.,52.,height)'};
+        float ceramicHeat=tile*(.095+.14*batch+.16*bevel+.13*stain.r)*${flap?'.39':'1.'};
+        totalEmissiveRadiance+=vec3(1.,.058*uSkinHeat,.009)*uSkinHeat*uSkinHeat*(ceramicHeat+1.18*edgeHeat);`}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 axis = normalize(normalMatrix*vec3(0.,1.,0.));
         vec3 tangent = cross(axis,normal);

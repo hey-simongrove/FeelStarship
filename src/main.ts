@@ -6,6 +6,7 @@ import { createBunker } from './bunker'
 import { createTower } from './tower'
 import { createShip } from './ship'
 import { createUpperPlume } from './upperPlume'
+import { createPlasma } from './plasma'
 import { createTextures } from './textures'
 import { makeTerrain, smooth } from './terrain'
 import { surroundings } from './environment'
@@ -75,6 +76,7 @@ scene.add(camera,ship.booster,ship.ship,tower.root,bunker.root)
 const effects=launchEffects(scene,textures,tower.lamps)
 const finish=film(renderer,scene,camera)
 const upperFlame=createUpperPlume(ship.ship,textures)
+const plasma=createPlasma(ship.ship,textures.fields)
 const ray=new Raycaster(),aim=new Vector2()
 ray.far=3.8
 let view='',walking=false,clean=false,time=0,pressed=-1,unpress=0
@@ -458,12 +460,12 @@ function feedCamera(cam:PerspectiveCamera,index:number){
     focus.set(0,mission.shipReturn?25:37,0).applyQuaternion(mission.orientation).add(p)
     cam.position.copy(focus).add(dial.set(220,6,85));cam.lookAt(focus);cam.fov=24/aspect
   }else{
-    const y=mission.armsY,z=mission.sled
+    const y=mission.railY,z=mission.sled
     const wide=mission.recovering?smooth(.2,9,mission.pinGap)*Number(mission.mode==='return'):1
-    const eyeY=mission.shipReturn?.5:.025
-    cam.position.set(6.8+wide*3.9,y+eyeY+wide*.5,z-4.15)
-    cam.lookAt(4.98+wide*1.5,y+.14+wide*2.2,z)
-    cam.fov=(30+wide*37)/aspect
+    const ship=mission.shipReturn
+    cam.position.set((ship?7.45:6.8)+wide*3.9,y+(ship?.72:.025)+wide*.5,z-4.15)
+    cam.lookAt((ship?5.68:4.98)+wide*1.5,y+(ship?.48:.14)+wide*2.2,z)
+    cam.fov=((ship?39:30)+wide*37)/aspect
   }
   cam.fov=Math.min(115,cam.fov)
   cam.updateProjectionMatrix()
@@ -487,8 +489,13 @@ function cameraPose(dt:number){
     // stage after separation. Leave room below the engines on return too.
     const plume=smooth(0,85,rise)
     const restack=mission.shipReturn&&mission.boosterParked?smooth(0,9,mission.operationTime):0
+    const belly=mission.shipReturn?1-smooth(0,6.8,mission.flipTime):0
+    // Orbit towards the gap between the arms. Frame both wings through
+    // contact, then ease back out as the dampers settle.
+    const approach=mission.shipReturn?smooth(6,14,mission.flipTime):0
+    const contact=approach*smooth(13,18,mission.flipTime)*(1-smooth(3,9,mission.caughtTime))
     if(returning){
-      const centre=mission.shipReturn?25:33-14*smooth(0,240,mission.pinGap)
+      const centre=mission.shipReturn?25+(mission.pin-25)*contact:33-14*smooth(0,240,mission.pinGap)
       focus.set(0,centre,0).applyQuaternion(mission.orientation).add(p)
       focus.y+=(78-focus.y)*restack
       trackY=focus.y
@@ -502,12 +509,16 @@ function cameraPose(dt:number){
       dial.y+=13
       focus.lerp(dial,smooth(0,3,mission.stageTime))
     }
-    const belly=mission.shipReturn?1-smooth(0,6.8,mission.flipTime):0
-    const tilt=elevation+(returning?-.43*belly:(.012-.249*night)*(1-smooth(0,290,rise)))
+    const glide=belly*(1-smooth(10,21,mission.returnTime))
+    const returnTilt=.93*belly-1.01*glide+.22*contact
+    const tilt=clamp(elevation+(returning?returnTilt:(.012-.249*night)*(1-smooth(0,290,rise))),-1.54,1.54)
+    const azimuth=theta-.84*approach-.19*glide
     const fit=(1+Math.max(0,1-camera.aspect)*.55)*(clean?1:1.045+Math.max(0,780-innerHeight)*.00038)
-    const orbitR=radius*fit*(1+.55*restack)*(1+.34*plume-.62*smooth(1.2,8,mission.stageTime)*(returning?0:1))
+    const entry=belly*(1-smooth(19,27,mission.returnTime))
+    const framing=1-.38*entry*clamp((camera.aspect-.58)*1.7,0,1)-(.34*approach+.39*contact)*(1-restack)
+    const orbitR=Math.max(11,radius*framing)*fit*(1+.55*restack)*(1+.34*plume-.62*smooth(1.2,8,mission.stageTime)*(returning?0:1))
     const horizontal=orbitR*Math.cos(tilt)
-    camera.position.set(horizontal*Math.sin(theta),Math.max(1.8,trackY+Math.sin(tilt)*orbitR),horizontal*Math.cos(theta)).add(dial.set(focus.x,focus.y-trackY,focus.z))
+    camera.position.set(horizontal*Math.sin(azimuth),Math.max(1.8,trackY+Math.sin(tilt)*orbitR),horizontal*Math.cos(azimuth)).add(dial.set(focus.x,focus.y-trackY,focus.z))
     camera.lookAt(focus)
     camera.fov=38.3
   }else if(details[view]){
@@ -570,7 +581,7 @@ function frame(dt:number){
   mouse.update(dt)
   mission.update(dt)
   if(mission.phase!==prevPhase){
-    if(mission.mode==='caught')notify(mission.shipReturn?t('星舰已悬吊 · 发动机关机','Ship caught · Engine cutoff'):t('助推器已悬吊 · 发动机关机','Booster caught · Engine cutoff'))
+    if(mission.mode==='caught')notify(mission.shipReturn?t('前翼已落座 · 发动机关机','Forward flaps seated · Engine cutoff'):t('助推器已悬吊 · 发动机关机','Booster caught · Engine cutoff'))
     if(mission.canCatch)notify(t('已达到 1,500 米，可以回收推进器','1,500 m reached · Booster recovery available'))
     if(mission.phase==='BOOSTER SECURED')notify(t('助推器已锁定，可以回收星舰','Booster secured · Ship recovery available'))
     prevPhase=mission.phase
@@ -600,11 +611,12 @@ function frame(dt:number){
   ship.booster.visible=!mission.transfer
   ship.booster.position.copy(mission.position);ship.booster.quaternion.copy(mission.attitude)
   ship.ship.position.copy(mission.upper);ship.ship.quaternion.copy(mission.separated?mission.upperAttitude:mission.attitude)
-  ship.update(time,player.hatch,mission.mode==='return'&&!mission.shipReturn?smooth(25,100,mission.pinGap)*.86:0,inside||hullNearby&&player.hatch>.01,night,mission.flaps)
+  ship.update(time,player.hatch,mission.mode==='return'&&!mission.shipReturn?smooth(25,100,mission.pinGap)*.86:0,
+    inside||hullNearby&&player.hatch>.01,night,mission.flaps,mission.skinHeat)
   effects(time,mission,night)
   ship.updateEngines(time,mission.shipReturn?0:mission.engines,mission.shipReturn?0:mission.thrust,mission.upperEngines,mission.gimbal)
-  const entry=mission.shipReturn?smooth(2.4,4,mission.returnTime)*smooth(2000,3000,mission.upper.y):0
-  upperFlame(time,mission.upperEngines,mission.upper.y,mission.gimbal,entry)
+  plasma(mission)
+  upperFlame(time,mission.upperEngines,mission.upper.y,mission.gimbal)
   sky.update(camera.position,night,!walking&&!details[view]&&view!=='engines',mission.railY)
   if(time>unpress)pressed=-1
   const local=walking&&camera.position.distanceToSquared(bunker.spawn)<140

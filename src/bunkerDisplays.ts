@@ -243,7 +243,7 @@ function side(c: Ctx, s:BunkerState, history:number[][], i:number) {
   label(c,'LIVE  ●',668,506,18,cyan,'right')
   rect(c,690,43,2,492,'#3e4b52')
   if(i===0&&s.recovery){
-    label(c,t('捕获销距导轨','ALT TO ARMS'),713,90,19,muted)
+    label(c,s.ship?t('前翼距导轨','FLAP TO RAIL'):t('捕获销距导轨','ALT TO ARMS'),713,90,19,muted)
     label(c,Math.max(0,s.gap).toFixed(2)+' m',987,133,34,white,'right')
     label(c,t('双臂开角','SPREAD'),713,181,18,muted)
     label(c,s.spread.toFixed(1)+'°',987,181,26,cyan,'right')

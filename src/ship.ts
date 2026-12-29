@@ -192,27 +192,6 @@ function shipDetails(root:Group,detail:Parts) {
     const a=h>38?1.87:1.54
     detail.add(new TorusGeometry(hullRadius(h),.022,6,72,TAU-2*a),alloy,pose([0,h,0],[-PI/2,0,a-PI/2]))
   }
-  // Keep the entire 300 mm journal tangent to the damped bearing surface.
-  // The larger root fillet ends before the inboard edge of the catch rail.
-  const saddle=extrude([[-.29,-.222],[-.21,-.321],[.21,-.321],[.29,-.222],
-    [.29,.222],[.21,.321],[-.21,.321],[-.29,.222]],.313,.021)
-  for(const a of [-PI/2,PI/2])detail.at(yaw(a,0,PIN.ship+.15,0),()=>{
-    const axis=pose([0,0,0],[PI/2,0,0])
-    detail.add(saddle,0x535451,pose([0,0,4.4]))
-    detail.add(lathe([[.291,4.568],[.291,4.598],[.279,4.613],[.19,4.613]],36),0x92918b,axis)
-    detail.add(lathe([[.196,4.61],[.196,4.645],[.181,4.661],[.162,4.665]],36),0x3b3937,axis)
-    for(let j=0;j<8;j++) {
-      const x=.24*Math.sin(TAU*j/8), y=.24*Math.cos(TAU*j/8)
-      detail.rod(shadow,[x,y,4.611],[x,y,4.621],.039,12)
-      detail.rod(silver,[x,y,4.62],[x,y,4.643],.028,6)
-    }
-    detail.add(lathe([[.173,4.659],[.159,4.679],[.15,4.701],[.15,4.977],[.145,4.982]],40),silver,axis)
-    detail.add(lathe([[.142,4.978],[.15,4.987],[.15,5.053],[.14,5.068],
-      [.103,5.068],[.092,5.061],[.092,5.043]],40),0x767775,axis)
-    detail.rod(graphite,[0,0,5.041],[0,0,5.05],.094,24)
-    detail.rod(alloy,[0,0,5.048],[0,0,5.077],.067,6)
-    detail.rod(shadow,[0,0,5.075],[0,0,5.079],.031,6)
-  })
   for(const a of [-1.89,1.89]) detail.at(yaw(a),()=>{
     const s=Math.sign(a)
     for(const [x,r,c] of [[s*.078,.082,alloy],[-s*.088,.04,shadow]]){
@@ -338,10 +317,10 @@ export function createShip(textures:Record<string,Texture>) {
   const booster=new Group(),ship=new Group()
   booster.name='Super Heavy V3'
   ship.name='Starship V3'
-  const night={ value:0 }
+  const night={ value:0 },skinHeat={ value:0 }
   machinedAlloy(metal,textures.fields)
   const stamp=millStamp()
-  const skin=(kind:'booster'|'ship'|'flap')=>steelSkin(kind,textures.metal,textures.fields,night,textures.gantry,stamp,textures.apron)
+  const skin=(kind:'booster'|'ship'|'flap')=>steelSkin(kind,textures.metal,textures.fields,night,textures.gantry,stamp,textures.apron,skinHeat)
   const finControl=assembleBooster(booster,skin('booster'))
   mount(ship,new Mesh(shipSkin(),skin('ship')),'Starship V3 / steel and ceramic shield')
   const flapSkin=skin('flap')
@@ -352,8 +331,9 @@ export function createShip(textures:Record<string,Texture>) {
   const hatch=shipDetails(ship,fittings)
   const cabin=createCabin(ship,textures)
   let prevFin=-1,prevHatch=-1,prevInside=false
-  function update(time:number,hatchOpen:number,finDeflect:number,inside:boolean,nightAmount=0,flaps=[0,0,0,0]) {
+  function update(time:number,hatchOpen:number,finDeflect:number,inside:boolean,nightAmount=0,flaps=[0,0,0,0],heat=0) {
     night.value=nightAmount
+    skinHeat.value=heat
     if (finDeflect!==prevFin || finDeflect!==0) finControl(time,finDeflect)
     prevFin=finDeflect
     aft(flaps)

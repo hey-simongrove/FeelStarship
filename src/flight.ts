@@ -1,12 +1,13 @@
 import { Quaternion, Vector3 } from 'three'
-import { BEARING_HEIGHT, STATIC_COMPRESSION, CATCH_Z, compression, DEG, FLIP_AT, PIN, shipApproach, STAND, travel } from './recovery'
+import { BEARING_HEIGHT, STATIC_COMPRESSION, CATCH_Z, compression, DEG, entryHeating, entrySeconds, FLIP_AT, PIN, shipApproach, STAND, travel } from './recovery'
 import { smooth } from './terrain'
 
 const G=9.80665, dryMass=395000, propellant=5250000, maxForce=80.8e6
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 const up=new Vector3(0,1,0)
 const tmp=new Vector3(),torque=new Vector3(),dq=new Quaternion()
-export const COUNTDOWN_SECONDS=10
+export const COUNTDOWN_SECONDS=5
+const DELUGE_AT=-3.5
 export const STAGING_ALTITUDE=1500
 export const BOOSTER_THRUST_MN=maxForce/1e6
 export function ignitionLevels(t:number,levels:Vector3){
@@ -36,6 +37,7 @@ export class Mission {
   upperAttitude=new Quaternion()
   shipReturn=false
   boosterParked=false
+  skinHeat=0
   flaps=[0,0,0,0]
   pitch=0
   gimbal=0
@@ -70,6 +72,7 @@ export class Mission {
   }
   get transfer(){return this.shipReturn&&!this.boosterParked}
   get flipTime(){return this.returnTime-FLIP_AT}
+  get heating(){return this.shipReturn&&this.mode==='return'?entryHeating(this.upper.y,this.upperVelocity.length()):0}
   get upperEngines(){return this.shipReturn?this.engines:this.separated&&this.upperFuel>0&&this.mode==='flight'?6:0}
   get clearance(){
     const base=this.transfer&&this.sled>11?STAND.y:this.shipReturn&&this.boosterParked?92.3:20
@@ -85,17 +88,17 @@ export class Mission {
     if(this.mode==='caught')return this.shipReturn?'SHIP CAUGHT':'BOOSTER CAUGHT'
     if(this.mode==='return'&&this.shipReturn){
       const t=this.flipTime+1e-9
-      return this.returnTime+1e-9<3?'DEORBIT':this.returnTime<13?'PLASMA ENTRY':t<0?'BELLY FLOP':t<6.8?'FLIP':t<10?'SHIP BRAKING':t<17?'SHIP ALIGN':'SINGLE ENGINE'
+      return this.returnTime+1e-9<3?'DEORBIT':this.returnTime+1e-9<13?'PLASMA ENTRY':t<0?'BELLY FLOP':t<6.8?'FLIP':t<10?'SHIP BRAKING':t<17?'SHIP ALIGN':'SINGLE ENGINE'
     }
     if(this.mode==='return')return this.engines===3?'FINAL APPROACH':this.engines?'LANDING BURN':'REENTRY'
     if(this.canCatch)return 'CATCH READY'
     if(this.clock>=0)return this.altitude<120?'LIFTOFF':'ASCENT'
-    return this.clock>=-2.5?'IGNITION':this.clock>=-6?'DELUGE':'COUNTDOWN'
+    return this.clock>=-2.5?'IGNITION':this.clock>=DELUGE_AT?'DELUGE':'COUNTDOWN'
   }
   get water(){
-    return this.mode==='idle'?this.manualWater:this.mode==='count'?(this.manualWater||this.clock>=-6):this.mode==='flight'&&this.altitude<95
+    return this.mode==='idle'?this.manualWater:this.mode==='count'?(this.manualWater||this.clock>=DELUGE_AT):this.mode==='flight'&&this.altitude<95
   }
-  get bridge(){return smooth(-COUNTDOWN_SECONDS,-7,this.clock)}
+  get bridge(){return smooth(-COUNTDOWN_SECONDS,DELUGE_AT,this.clock)}
   private get destination(){return !this.shipReturn?20:this.transfer?STAND.y:92.3}
   private get drop(){return this.targetRail-STATIC_COMPRESSION-this.pin-this.destination}
   private get speed(){return this.transfer?1.6:.8}
@@ -107,7 +110,7 @@ export class Mission {
     return smooth(-.02,.31,this.clock)
   }
   get spread(){
-    if(!this.recovering)return 1+smooth(-8,-4,this.clock)*31
+    if(!this.recovering)return 1+smooth(-4.5,-2.5,this.clock)*31
     if(this.mode==='return')return 32*(1-smooth(0,this.shipReturn?3.1:4.3,this.closingTime))
     return 32*smooth(2,5.1,this.released)
   }
@@ -228,12 +231,12 @@ export class Mission {
     if(this.shipReturn)this.shipDescent(dt)
     else this.boosterDescent(dt)
     const p=this.body,v=this.motion
-    if(!this.boom&&v.y>-343&&(!this.shipReturn||this.returnTime>3))this.boom=p.clone()
-    // Close on the projected pin axis rather than the engine skirt,
-    // which can be laterally offset while the booster is still tilting.
+    if(!this.boom&&v.lengthSq()<343**2)this.boom=p.clone()
+    // Track the support axis (booster pins or the two forward flap shoes).
     const pinCentre=tmp.set(0,this.pin,0).applyQuaternion(this.orientation).add(p)
     const lateral=Math.hypot(pinCentre.x,pinCentre.z-CATCH_Z)
-    if(this.pinGap<=(this.shipReturn?15:18)&&lateral<2.5)this.closingTime+=dt
+    const ready=!this.shipReturn||(this.flaps[0]===0&&this.flaps[1]===0)
+    if(ready&&this.pinGap<=(this.shipReturn?15:18)&&lateral<2.5)this.closingTime+=dt
     if(this.pinGap<=1e-7&&this.spread===0&&lateral<.2&&v.y<0&&v.y> -2){
       this.mode='caught'
       this.engines=this.thrust=this.gimbal=0
@@ -272,8 +275,13 @@ export class Mission {
     const t=this.flipTime+1e-9
     tmp.copy(this.upper)
     this.pitch=shipApproach(this.returnTime,this.targetRail-this.pin,this.upper,this.upperAttitude,this.flaps)
-    if(dt)this.upperVelocity.subVectors(this.upper,tmp).divideScalar(dt)
-    else this.upperVelocity.set(0,-340,0)
+    if(dt){
+      const elapsed=entrySeconds(this.returnTime)-entrySeconds(this.returnTime-dt)
+      this.upperVelocity.subVectors(this.upper,tmp).divideScalar(elapsed)
+    }else this.upperVelocity.set(0,-170,7600)
+    // The tiles cool more slowly than the shocked gas around them.
+    const heat=this.heating
+    this.skinHeat+=(heat-this.skinHeat)*(1-Math.exp(-dt/(heat>this.skinHeat?.55:1.75)))
     this.engines=this.returnTime+1e-9<3?1:t<0?0:t<10?3:t<17?2:1
     this.gimbal=15*DEG*(smooth(0,.8,t)-2*smooth(2.3,3.8,t)+smooth(4.8,6.8,t))
     this.thrust=this.engines*(t<0?1.75:t<10?2.18:t<17?1.02:1.26)
@@ -293,7 +301,7 @@ export class Mission {
     this.body.set(0,support-this.pin*Math.cos(swing),this.sled-this.pin*Math.sin(swing))
     if(dt)this.motion.subVectors(this.body,tmp).divideScalar(dt)
     else this.motion.set(0,0,0)
-    if(this.shipReturn)for(let i=0;i<4;i++)this.flaps[i]=i<2?65:15+60*smooth(0,5,t)
+    if(this.shipReturn)this.flaps[2]=this.flaps[3]=15+60*smooth(0,5,t)
     if(this.released>=5.1){
       this.mode='parked'
       if(!this.shipReturn)this.boosterParked=true

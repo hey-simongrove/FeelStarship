@@ -349,7 +349,7 @@ export class Soundscape {
     const power=Math.pow(raw,.58)*attenuation*(indoors?.89:1)
     const m=this.enabled?this.mixer:undefined
     const tick=mission.mode==='count'?Math.floor(mission.clock+1e-6):0
-    if(inBunker && tick!==this.previousTick && tick>=-10 && tick<0){
+    if(inBunker && tick!==this.previousTick && tick<0){
       const hz=tick>=-3?1120:830
       m?.tone(hz,hz,.046,.185,0,.007)
     }

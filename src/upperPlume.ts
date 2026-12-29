@@ -1,10 +1,10 @@
 import {
-  AdditiveBlending, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, DoubleSide,
+  AdditiveBlending, CylinderGeometry, Group, InstancedMesh, Matrix4,
   ShaderMaterial, Sphere, Texture, Vector3,
 } from 'three'
 import { conePath } from './plume'
 import { gimbalEngines } from './recovery'
-import { PI, TAU, polar, lathe } from './shipParts'
+import { PI, TAU, polar } from './shipParts'
 
 /** Six volumes in upper-stage coordinates. The mesh bounds each exhaust jet;
  * its surface is never drawn as the visible edge of the flame. */
@@ -129,43 +129,9 @@ export function createUpperPlume(ship: Group, textures: Record<string, Texture>)
   jets.renderOrder = 7
   ship.add(jets)
 
-  const heating={value:0}
-  const plasma=new Mesh(lathe([[14,-46],[9,-12],[6,0],[5.2,35],[4.5,42],[2.6,49],[.1,52.6]],64),
-    new ShaderMaterial({
-      uniforms:{clock,heating,flow:{value:textures.fields}},transparent:true,depthWrite:false,
-      side:DoubleSide,forceSinglePass:true,blending:AdditiveBlending,
-      vertexShader:`
-        varying vec3 local;
-        varying float rim;
-        void main(){
-          local=position;
-          vec4 mv=modelViewMatrix*vec4(position,1.);
-          rim=pow(1.-abs(dot(normalize(normalMatrix*normal),normalize(mv.xyz))),1.7);
-          gl_Position=projectionMatrix*mv;
-        }`,
-      fragmentShader:`
-        uniform sampler2D flow;
-        uniform float clock,heating;
-        varying vec3 local;
-        varying float rim;
-        void main(){
-          vec2 st=vec2(atan(local.x,local.z)*1.6,local.y*.032+clock*2.1);
-          float streak=texture2D(flow,st).r+.52*texture2D(flow,st*2.7).g;
-          float belly=smoothstep(-3.,3.,local.z);
-          float strength=smoothstep(-46.,8.,local.y)*(.2+.8*belly)*(.35+rim);
-          vec3 fire=mix(vec3(.73,.06,1.2),vec3(3.5,.54,.035),smoothstep(-18.,37.,local.y+12.*streak));
-          gl_FragColor=vec4(fire,heating*strength*smoothstep(.26,1.14,streak));
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    }))
-  plasma.name='Windward plasma sheath'
-  ship.add(plasma)
   let ignition=0,previous=0,cutoff=-1
-  return function update(time:number,count:number,altitude:number,gimbal:number,entry:number){
+  return function update(time:number,count:number,altitude:number,gimbal:number){
     clock.value=time
-    heating.value=entry
-    plasma.visible=entry>0
     if(count&&!previous)ignition=time
     if(count!==previous){
       cutoff=previous<=3&&previous===count+1?time:-1
