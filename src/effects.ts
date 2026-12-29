@@ -1,5 +1,6 @@
-import { AdditiveBlending, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, PointLight, Scene, ShaderMaterial, Texture, Vector3 } from 'three'
-import { type Mission } from './flight'
+import { AdditiveBlending, Color, CylinderGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, PointLight, Scene, ShaderMaterial, Texture, Vector3 } from 'three'
+import { BOOSTER_THRUST_MN, type Mission } from './flight'
+import { createBoosterPlume } from './plume'
 import { purgePort } from './airframe'
 import { seeded } from './textures'
 import { sunDirection } from './environment'
@@ -8,56 +9,9 @@ import { smooth, terrainHeight } from './terrain'
 import { type LampHalo } from './tower'
 
 export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamps:readonly LampHalo[]){
-  const time={value:0}, night={value:0}, glow={value:0}, burn={value:0}
-  const flameMaterial=new ShaderMaterial({
-    blending:AdditiveBlending,depthWrite:false,transparent:true,side:DoubleSide,forceSinglePass:true,
-    uniforms:{time,alt:{value:0},burn,noiseMap:{value:tex.fields}},
-    vertexShader:`varying vec2 st; varying vec3 N,V; varying float envelope;
-      uniform float alt,time,burn;
-      void main(){
-        st=uv; st.y=1.-st.y;
-        envelope=step(32.5,float(gl_InstanceID));
-        vec3 p=position;
-        float len=st.y;
-        float phase=sin(float(gl_InstanceID)*1.33+time*13.);
-        p.y=-len*(15.+10.*burn+phase*2.5)*mix(1.,2.7,envelope);
-        p.xz*=1.+len*(alt*1.3+.145*sin(len*33.-time*13.+phase)+envelope*.55);
-        p.xz+=len*len*vec2(sin(phase+time*7.+len*7.),cos(phase-len*6.))*.48;
-        vec4 mv=modelViewMatrix*instanceMatrix*vec4(p,1.);
-        gl_Position=projectionMatrix*mv;
-        N=normalMatrix*normal; V=-mv.xyz;
-      }`,
-    fragmentShader:`varying vec2 st; varying vec3 N,V; varying float envelope;
-    uniform float time,alt,burn; uniform sampler2D noiseMap;
-    void main(){
-      float y=st.y;
-      float f=pow(abs(dot(normalize(N),normalize(V))),2.2);
-      float turbulent=texture2D(noiseMap,vec2(st.x*.75,y*.77-time*1.32)).r+
-              texture2D(noiseMap,vec2(st.x*2.,y*1.76-time*2.1)).g-.99;
-      float diamonds=pow(max(0.,cos(y*28.-time*12.)),6.)*(1.-y);
-      vec3 core=mix(vec3(.34,.68,1.6),vec3(4.5,4.2,3.65),smoothstep(.0,.21,y));
-      vec3 tail=mix(vec3(1.85,.218,.022),vec3(.98,.046,.002),smoothstep(.39,.91,y));
-      vec3 c=mix(core,tail,smoothstep(.14,.46,y+.24*turbulent));
-      c=mix(c,vec3(.93,.55,1.),.44*alt);
-      float a=f*(.064+.23*burn)*(1.-smoothstep(.36,.985,y+turbulent*.46))*(1.+turbulent*.59);
-      a*=mix(1.,smoothstep(.02,.32,y)*1.27,envelope);
-      gl_FragColor=vec4(c+diamonds*1.6,a*(1.-.4*y));
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`
-  })
-  const jets=new InstancedMesh(new CylinderGeometry(.634,.895,1,24,8,true),flameMaterial,34)
+  const night={value:0}, glow={value:0}
+  const updateJets=createBoosterPlume(scene,tex.fields)
   const mat=new Matrix4()
-  let index=0
-  for(const [count,r] of [[3,.85],[10,2.1],[20,3.7]])for(let i=0;i<count;i++){
-    const angle=i*2*Math.PI/count
-    const scale=(count===3?.59:count===20?.57:.644)/.65
-    jets.setMatrixAt(index++,mat.makeScale(scale,1,scale).setPosition(r*Math.sin(angle),0,r*Math.cos(angle)))
-  }
-  jets.setMatrixAt(33,mat.makeScale(6.7,1,6.7))
-  jets.frustumCulled=false
-  jets.renderOrder=7
-  scene.add(jets)
   const fireLight=new PointLight(0xff8a32,0,450,2)
   scene.add(fireLight)
 
@@ -213,6 +167,7 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
       p=uv-.5;c=instanceColor;
       isFire=step(float(gl_InstanceID),.5);
       vec4 q=modelViewMatrix*vec4(instanceMatrix[3].xyz,1.);
+      if(isFire>.5)c*=smoothstep(0.,24.,-q.z);
       q.xy+=position.xy*instanceMatrix[0][0];gl_Position=projectionMatrix*q;
     }`,
     fragmentShader:`varying vec2 p;varying vec3 c; varying float isFire;uniform float night,glow;
@@ -282,19 +237,17 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   }
   scene.add(beams)
   function update(t:number,mission:Mission,n:number){
-    const f=mission.thrust/80.8
+    const f=mission.thrust/BOOSTER_THRUST_MN
     const flicker=.85+.115*Math.sin(t*86)+.083*Math.sin(t*111)
-    night.value=n;time.value=t;burn.value=Math.min(1,Math.sqrt(f)*1.35)
-    glow.value=burn.value*flicker
-    jets.visible=!mission.shipReturn&&mission.engines>0
-    jets.count=mission.engines===33?34:mission.engines
-    jets.position.copy(mission.position);jets.quaternion.copy(mission.attitude)
-    flameMaterial.uniforms.alt.value=smooth(1450,6000,mission.altitude)
+    night.value=n
+    glow.value=Math.min(1,Math.sqrt(f)*1.35)*flicker
+    updateJets(t,mission)
     fireLight.position.set(0,-9,0).applyQuaternion(mission.orientation).add(mission.body)
     fireLight.intensity=glow.value*(mission.shipReturn?90000:42000)+950*n*(mission.body.y<35?1:0)
     halos.visible=n>.001||f>0; beams.visible=n>.001
     if(beams.visible)aimBeams(mission.armsY-BEARING_HEIGHT)
-    halos.setMatrixAt(0,mat.makeScale(87,100,87).setPosition(fireLight.position))
+    const size=mission.shipReturn?87:29+58*Math.sqrt(f)
+    halos.setMatrixAt(0,mat.makeScale(size,size,size).setPosition(fireLight.position))
     halos.instanceMatrix.needsUpdate=true
     vapour(t,mission,n)
   }

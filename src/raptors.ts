@@ -226,13 +226,16 @@ function bank(material:MeshStandardMaterial, frames:Matrix4[], name:string) {
   }
 }
 
+// Engine count, pitch radius and bell rim radius, from the centre out.
+export const boosterRings=[[3,.85,.59],[10,2.1,.644],[20,3.7,.57]] as const
+
 export function engines(booster:Group,ship:Group,textures:Record<string,Texture>,night:{value:number}) {
   const firing={value:0},heat={value:0},elapsed={value:0},upperBurn={value:0}
   const material=engineFinish(textures,night,{firing,heat,elapsed,upperBurn})
   const mounts:Matrix4[]=[]
   // A 3.70 m pitch circle leaves only 1.158 m between neighbouring outer
   // axes. Keep the plume axes fixed and preserve a gap between circular rims.
-  for(const [count,r,rim] of [[3,.85,.59],[10,2.1,.644],[20,3.7,.57]]){
+  for(const [count,r,rim] of boosterRings){
     for(let i=0;i<count;i++){
       const a=TAU*i/count
       mounts.push(yaw(a,...polar(a,r,0)).scale(new Vector3(rim/.65,1,rim/.65)))

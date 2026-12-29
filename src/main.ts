@@ -78,7 +78,7 @@ const upperFlame=createUpperPlume(ship.ship,textures)
 const ray=new Raycaster(),aim=new Vector2()
 ray.far=3.8
 let view='',walking=false,clean=false,time=0,pressed=-1,unpress=0
-let night=0, nightTarget=0, reach=0, pov=0
+let night=1, nightTarget=1, reach=0, pov=0
 let pixelRatio=Math.min(2,devicePixelRatio),frames=0,qualityTime=0
 let feedFrame=0,feedTime=0,feedOffset=0,uiTime=0
 let theta=2.103,elevation=0,radius=250,trackY=73
@@ -87,7 +87,7 @@ let prevPhase='',lastZone=false
 const dial=v(0,0,0),focus=v(0,0,0)
 const points=new Map<number,Vector2>()
 const mouse=new MouseLook(canvas,(dx,dy)=>player.turn(dx,dy),onLookChange,lockUnavailable,clickScene)
-const modal=()=>ui.guide.open||ui.lift.open
+const modal=()=>ui.welcome.open||ui.guide.open||ui.lift.open
 function onLookChange(){
   player.clear()
   refreshMode()
@@ -103,7 +103,9 @@ function refreshMode(){
   canvas.classList.toggle('free-look',freeLook)
   ui.mode.hidden=!walking||mobile
   ui.mode.setAttribute('aria-pressed',String(freeLook))
-  ui.mode.textContent=freeLook?t('Esc 退出第一人称','Esc · Exit first person'):t('进入第一人称 · V','Enter first person · V')
+  const mode=freeLook?t('退出第一人称 · Esc','Exit first person · Esc'):t('进入第一人称 · V','Enter first person · V')
+  ui.mode.setAttribute('aria-label',mode)
+  ui.mode.innerHTML=icon('lookMode')+'<span>'+mode+'</span>'
 }
 function release(){
   mouse.release()
@@ -124,12 +126,30 @@ ui.lang.onclick=()=>{
   uiTime=0
 }
 function resize(){
-  camera.aspect=innerWidth/innerHeight
-  renderer.setPixelRatio(Math.min(pixelRatio,Math.sqrt(2750000/(innerWidth*innerHeight))));renderer.setSize(innerWidth,innerHeight,false)
-  canvas.style.width=innerWidth+'px';canvas.style.height=innerHeight+'px'
+  // Keep the live camera centred in the space beside or above the setup panel.
+  const panel=ui.welcome.open?ui.setup.getBoundingClientRect():null
+  let height=innerHeight
+  if(panel){
+    if(panel.left>0)camera.setViewOffset(innerWidth,height,(innerWidth-panel.left)/2,0,innerWidth,height)
+    else{
+      // Extend the sky behind the header and the rounded corners of the sheet.
+      const top=$('header').getBoundingClientRect().bottom-8
+      height=Math.min(innerHeight,Math.ceil(panel.top)+24)
+      camera.setViewOffset(innerWidth,Math.max(1,panel.top-top),0,-top,innerWidth,height)
+    }
+  }else{
+    camera.aspect=innerWidth/height
+    camera.clearViewOffset()
+  }
+  renderer.setPixelRatio(Math.min(pixelRatio,Math.sqrt(2750000/(innerWidth*height))));renderer.setSize(innerWidth,height,false)
+  canvas.style.width=innerWidth+'px';canvas.style.height=height+'px'
   finish.resize()
   camera.updateProjectionMatrix()
 }
+ui.setup.reset()
+ui.welcome.showModal()
+const setupObserver=new ResizeObserver(resize)
+setupObserver.observe(ui.setup)
 resize();addEventListener('resize',resize)
 function cameraPreset(name:string){
   if(mission.mode!=='idle'&&['cabin','bridge'].includes(name)){notify(t('栈桥已收回，重置任务后可登舰','Bridge retracted. Reset to board.'));return}
@@ -167,11 +187,30 @@ function cameraPreset(name:string){
 }
 player.place(bunker.spawn,bunker.target)
 cameraPreset('overview')
-function toggleNight(){
-  nightTarget=1-nightTarget
+function setNight(enabled:boolean){
+  nightTarget=Number(enabled)
   ui.day.innerHTML=icon(nightTarget?'moon':'day')
-  ui.day.setAttribute('aria-pressed',String(!!nightTarget))
+  ui.day.setAttribute('aria-pressed',String(enabled))
 }
+setNight(true)
+function toggleNight(){setNight(!nightTarget)}
+ui.setup.onchange=e=>{
+  const input=e.target as HTMLInputElement
+  if(input.name==='view')cameraPreset(input.value)
+  if(input.name==='light')setNight(input.value==='night')
+}
+function enterScene(event:Event){
+  event.preventDefault()
+  setupObserver.disconnect()
+  ui.welcome.close()
+  ui.hud.prepend($('header'))
+  ui.hud.hidden=false
+  resize()
+  sound.unlock()
+  if(event.type==='submit')enterLook()
+}
+ui.setup.onsubmit=enterScene
+ui.welcome.oncancel=enterScene
 function toggleSound(){
   sound.toggle()
   ui.audio.innerHTML=icon(sound.enabled?'audio':'mute')
@@ -184,7 +223,7 @@ function reset(){
   reflection.invalidate()
   player.hatchTarget=0
   if(view!=='bunker'&&!walking)cameraPreset('overview')
-  notify(abort?t('已中止发射，系统复位','Launch aborted. Systems reset.'):t('发射系统已复位','Launch systems reset'))
+  notify(abort?t('已终止发射，系统复位','Launch aborted. Systems reset.'):t('发射系统已复位','Launch systems reset'))
 }
 function control(i:number){
   sound.effect('click');pressed=i;unpress=time+.21;reach=1
@@ -215,9 +254,16 @@ function control(i:number){
     mission.lower()
   }
 }
-ui.start.onclick=()=>mission.mode==='count'?reset():control(mission.mode==='caught'?5:mission.canCatch?3:1)
-ui.shipCatch.onclick=()=>control(4)
-ui.reset.onclick=reset
+ui.start.onclick=()=>{
+  switch(mission.primaryAction){
+    case 'launch':control(1);break
+    case 'abort':case 'reset':reset();break
+    case 'booster':control(3);break
+    case 'ship':control(4);break
+    case 'lower':case 'restack':control(5);break
+  }
+  telemetry(mission)
+}
 ui.day.onclick=toggleNight
 ui.audio.onclick=toggleSound
 $('#screen').onclick=async()=>{
@@ -227,8 +273,10 @@ $('#screen').onclick=async()=>{
   }catch{notify(t('当前浏览器不支持全屏','Fullscreen unavailable'))}
 }
 ui.more.onclick=()=>angles(ui.angles.hidden)
-function guide(){release();angles(false);ui.guide.showModal()}
+function guide(){release();angles(false);telemetry(mission);ui.guide.showModal()}
 $('#help').onclick=guide
+ui.solo.onclick=()=>{ui.guide.close();control(4)}
+ui.restart.onclick=()=>{ui.guide.close();reset()}
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')){
   button.onclick=()=>cameraPreset(button.dataset.view!)
 }
@@ -295,6 +343,10 @@ function interact(id=selectedButton()){
 
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
+  if(ui.welcome.open){
+    if(e.key==='Enter'&&e.target===$('#welcome-title'))ui.setup.requestSubmit()
+    return
+  }
   if(e.code==='Escape'){angles(false);release()}
   if(modal())return
   if(e.code==='Space')e.preventDefault()
@@ -318,6 +370,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>player.keys.delete(e.code))
 addEventListener('blur',release)
 addEventListener('pointerdown',e=>{
+  if(ui.welcome.open)return
   sound.unlock()
   if(!(e.target as Element).closest('nav'))angles(false)
 })
@@ -430,14 +483,18 @@ function cameraPose(dt:number){
     const p=mission.body
     const rise=mission.mode==='flight'?mission.altitude:0
     const baseline=clean?73:66
+    // Pull back as the exhaust clears the pad, then tighten on the upper
+    // stage after separation. Leave room below the engines on return too.
+    const plume=smooth(0,85,rise)
     const restack=mission.shipReturn&&mission.boosterParked?smooth(0,9,mission.operationTime):0
     if(returning){
-      focus.set(0,mission.shipReturn?25:33,0).applyQuaternion(mission.orientation).add(p)
+      const centre=mission.shipReturn?25:33-14*smooth(0,240,mission.pinGap)
+      focus.set(0,centre,0).applyQuaternion(mission.orientation).add(p)
       focus.y+=(78-focus.y)*restack
       trackY=focus.y
       focus.y+=panY
     }else{
-      trackY+=(baseline+Math.max(0,rise-3)*.984-trackY)*(1-Math.exp(-dt*9.5))
+      trackY+=(baseline+Math.max(0,rise-3)-9*plume-trackY)*(1-Math.exp(-dt*9.5))
       focus.set(p.x,trackY+panY,p.z)
     }
     if(mission.separated&&mission.mode==='flight'){
@@ -448,7 +505,7 @@ function cameraPose(dt:number){
     const belly=mission.shipReturn?1-smooth(0,6.8,mission.flipTime):0
     const tilt=elevation+(returning?-.43*belly:(.012-.249*night)*(1-smooth(0,290,rise)))
     const fit=(1+Math.max(0,1-camera.aspect)*.55)*(clean?1:1.045+Math.max(0,780-innerHeight)*.00038)
-    const orbitR=radius*fit*(1+.55*restack)*(1+.11*smooth(0,58,rise)-.39*smooth(1.2,8,mission.stageTime)*(returning?0:1))
+    const orbitR=radius*fit*(1+.55*restack)*(1+.34*plume-.62*smooth(1.2,8,mission.stageTime)*(returning?0:1))
     const horizontal=orbitR*Math.cos(tilt)
     camera.position.set(horizontal*Math.sin(theta),Math.max(1.8,trackY+Math.sin(tilt)*orbitR),horizontal*Math.cos(theta)).add(dial.set(focus.x,focus.y-trackY,focus.z))
     camera.lookAt(focus)
@@ -514,8 +571,8 @@ function frame(dt:number){
   mission.update(dt)
   if(mission.phase!==prevPhase){
     if(mission.mode==='caught')notify(mission.shipReturn?t('星舰已悬吊 · 发动机关机','Ship caught · Engine cutoff'):t('助推器已悬吊 · 发动机关机','Booster caught · Engine cutoff'))
-    if(mission.canCatch)notify(t('可按 4 回收助推器，或按 B 回收星舰','4 · Recover booster    B · Recover ship'))
-    if(mission.phase==='BOOSTER SECURED')notify(t('助推器已锁定 · 按 B 回收星舰','Booster secured · Press B to recover ship'))
+    if(mission.canCatch)notify(t('已达到 1,500 米，可以回收推进器','1,500 m reached · Booster recovery available'))
+    if(mission.phase==='BOOSTER SECURED')notify(t('助推器已锁定，可以回收星舰','Booster secured · Ship recovery available'))
     prevPhase=mission.phase
   }
   if(player.mechanical(dt)){

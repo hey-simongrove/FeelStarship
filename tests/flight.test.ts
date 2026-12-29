@@ -4,6 +4,38 @@ import { Vector3 } from 'three'
 import { COUNTDOWN_SECONDS, Mission, clockLabel } from '../src/flight'
 import { Soundscape } from '../src/audio'
 
+test('the primary control follows the full mission and waits through automatic phases',()=>{
+  const m=new Mission()
+  assert.equal(m.primaryAction,'launch')
+  m.launch()
+  m.update(9.6)
+  assert.equal(m.primaryAction,'abort')
+  m.reset()
+  assert.equal(m.primaryAction,'launch')
+  m.launch()
+  m.update(COUNTDOWN_SECONDS)
+  assert.equal(m.primaryAction,null)
+  m.update(25)
+  assert.equal(m.primaryAction,null)
+  m.update(1)
+  assert.equal(m.primaryAction,'booster')
+  for(const ship of [false,true]){
+    m.recover(ship)
+    assert.equal(m.primaryAction,null)
+    m.update(ship?42:25)
+    assert.equal(m.mode,'caught')
+    assert.equal(m.primaryAction,null)
+    m.update(m.settle)
+    assert.equal(m.primaryAction,ship?'restack':'lower')
+    m.lower()
+    assert.equal(m.primaryAction,null)
+    m.update(ship?16:26)
+    assert.equal(m.primaryAction,ship?'reset':'ship')
+  }
+  m.reset()
+  assert.equal(m.primaryAction,'launch')
+})
+
 test('water, staggered ignition, release and reset',()=>{
   const m=new Mission()
   m.recover()
@@ -202,12 +234,14 @@ test('solo ship reentry, belly-first flip, staged cutoff, suspended capture and 
   near(m.body.y,45.5)
   near(m.clearance,25.5)
   verifySuspension(m,.6,10)
+  assert.equal(m.primaryAction,'lower')
   m.lower()
   m.update(12)
   near(m.sled,17.5)
   near(m.body.y,45.15)
   m.update(32)
   assert.equal(m.phase,'SHIP SECURED')
+  assert.equal(m.primaryAction,'reset')
   near(m.upper.y,6)
   near(m.clearance,0)
   assert.equal(m.canShip,false)

@@ -2,6 +2,7 @@ import {
   AdditiveBlending, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, DoubleSide,
   ShaderMaterial, Sphere, Texture, Vector3,
 } from 'three'
+import { conePath } from './plume'
 import { gimbalEngines } from './recovery'
 import { PI, TAU, polar, lathe } from './shipParts'
 
@@ -49,21 +50,7 @@ export function createUpperPlume(ship: Group, textures: Record<string, Texture>)
       varying vec3 entrance, ray;
       varying vec4 shape;
 
-      // The front-facing proxy gives the entry. Intersect the same ray with
-      // the conical wall and both end planes to bound the volume integral.
-      float pathLength(vec3 p, vec3 d) {
-        float r = shape.x + shape.y*p.z;
-        float k = shape.y * d.z;
-        float a = dot(d.xy,d.xy) - k*k;
-        float b = dot(p.xy,d.xy) - r*k;
-        float c = min(0.,dot(p.xy,p.xy) - r*r);
-        float cap = d.z >= 0. ? (shape.z-p.z)/max(1.e-5,d.z) : p.z/(-d.z);
-        float disc = b*b-a*c;
-        if (disc <= 0. || (a <= 0. && b <= 0.)) return cap;
-        float root = sqrt(disc);
-        float wall = b > 0. ? -c/(b+root) : (root-b)/max(a,1.e-7);
-        return min(cap, wall);
-      }
+      ${conePath}
 
       void main() {
         vec3 D = normalize(ray);

@@ -3,10 +3,11 @@ import { clockLabel, type Mission } from './flight'
 export const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySelector<T>(selector)!
 export const ui={
   mode:$('#lookMode'), lang:$('#language'),
+  welcome:$<HTMLDialogElement>('#welcome'),setup:$<HTMLFormElement>('#setup'),
+  solo:$('#soloReturn'),restart:$('#restart'),
   canvas:$<HTMLCanvasElement>('#world'), hud:$('#hud'),guide:$<HTMLDialogElement>('#guide'),
   lift:$<HTMLDialogElement>('#floors'),angles:$('#angles'),prompt:$('#prompt'),dot:$('#cross'),touch:$('#touch'),
-  shipCatch:$<HTMLButtonElement>('#shipCatch'),guidance:$('#guidance'),
-  start:$<HTMLButtonElement>('#start'),reset:$('#reset'),audio:$('#audio'),day:$('#day'),more:$('#more'),readout:$('#readout')
+  guidance:$('#guidance'),start:$<HTMLButtonElement>('#start'),audio:$('#audio'),day:$('#day'),more:$('#more'),readout:$('#readout')
 }
 const paths:Record<string,string>={
   ground:'<path d="M2 19h20M3 15l5-6 4 4 3-3 6 5M14 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z"/>',
@@ -21,6 +22,7 @@ const paths:Record<string,string>={
   mute:'<path d="M3 9h4l5-4v14l-5-4H3Zm13 1 5 5m0-5-5 5"/>',
   help:'<circle cx="12" cy="12" r="9.6"/><path d="M9.3 9a2.75 2.75 0 1 1 4.1 2.4c-1.1.6-1.4.9-1.4 2.4m0 3h.01"/>',
   reset:'<path d="M3.5 10a8.6 8.6 0 1 1 .8 6M3 4v6h6"/>',
+  lookMode:'<circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>',
   screen:'<path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/>',
   launch:'<path d="M8.6 15.4C10.1 9 14 3 21 3c0 7-6 10.9-12.4 12.4ZM9.8 11l-2.1-.7-4.1 3.9 4.9.2m4.5-.2.7 2.1-3.9 4.1-.2-4.9M6.9 17.1 3.5 20.5"/><circle cx="16" cy="8" r="1.4"/>',
   recover:'<path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/>',
@@ -28,7 +30,22 @@ const paths:Record<string,string>={
   stop:'<rect x="5" y="5" width="14" height="14" rx="2"/>'
 }
 export function icon(name:string){return '<svg aria-hidden="true" viewBox="0 0 24 24">'+paths[name]+'</svg>'}
-for(const el of document.querySelectorAll<HTMLElement>('nav > button,.tools button:not(#language),#reset,button.close:not(.primary)')){
+for(const button of document.querySelectorAll<HTMLButtonElement>('nav > [data-view]')){
+  const choice=document.createElement('label')
+  const input=document.createElement('input')
+  input.type='radio'
+  input.name='view'
+  input.value=button.dataset.view!
+  input.defaultChecked=input.value==='overview'
+  choice.dataset.en=button.dataset.en!
+  choice.append(input,button.textContent!)
+  choice.insertAdjacentHTML('afterbegin',icon(input.value))
+  $('#views').append(choice)
+}
+for(const input of document.querySelectorAll<HTMLInputElement>('#lighting input')){
+  input.insertAdjacentHTML('afterend',icon(input.value==='night'?'moon':'day'))
+}
+for(const el of document.querySelectorAll<HTMLElement>('nav > button,.tools button:not(#language),button.close:not(.primary)')){
   el.insertAdjacentHTML('afterbegin',icon(el.dataset.view||(el.id||'close')))
 }
 ui.more.insertAdjacentHTML('beforeend','<svg aria-hidden="true" class="chevron" viewBox="0 0 14 14"><path d="m3 9 4-4 4 4"/></svg>')
@@ -54,26 +71,38 @@ export function markView(name:string){
   ui.more.classList.toggle('active',!!ui.angles.querySelector('.active'))
 }
 const phase=$('#phase'),timer=$('#timer'),status=$('.status'),alt=$('#alt'),speed=$('#vel'),power=$('#power')
-let last=''
+const commands:Record<NonNullable<Mission['primaryAction']>,[string,string,string]>={
+  launch:['launch','点火发射','Launch'],abort:['stop','终止发射','Abort launch'],
+  booster:['recover','回收推进器','Recover booster'],ship:['recover','回收星舰','Recover ship'],
+  lower:['recover','下放','Lower'],restack:['recover','复装星舰','Restack ship'],reset:['reset','归位','Reset']
+}
+let last='',lastAction=''
+function primaryButton(m:Mission){
+  const action=m.primaryAction
+  const seconds=m.mode==='caught'&&!action?Math.ceil(m.settle-m.caughtTime):0
+  const key=(action??m.phase)+seconds+language
+  if(key===lastAction)return
+  lastAction=key
+  ui.start.disabled=!action
+  ui.start.dataset.action=action??'waiting'
+  if(action){
+    const [symbol,zh,en]=commands[action]
+    ui.start.innerHTML=icon(symbol)+t(zh,en)
+  }else{
+    ui.start.textContent=seconds?t('稳定中 ','Settling ')+seconds+' s'
+      :m.mode==='flight'?t('爬升中','Ascending'):m.mode==='return'?t('回收中','Recovering'):phaseName(m.phase)
+  }
+}
 export function telemetry(m:Mission){
   const name=m.phase
+  primaryButton(m)
   if(name+language!==last){
     last=name+language
     phase.textContent=phaseName(name)
     status.classList.toggle('live',m.active)
-    ui.reset.hidden=m.mode==='idle'&&!m.manualWater||m.mode==='count'
-    ui.start.hidden=!(m.mode==='idle'||m.mode==='count'||m.canCatch||m.mode==='caught')
-    ui.shipCatch.hidden=!m.canShip
-    ui.shipCatch.textContent=t('星舰再入 · B','Ship return · B')
-    ui.start.classList.toggle('busy',m.mode==='count')
-    ui.start.classList.toggle('recover',m.canCatch||m.mode==='caught')
-    ui.start.innerHTML=m.canCatch?icon('recover')+t('回收助推器','Booster'):m.mode==='count'?icon('stop')+t('中止发射','Abort'):icon('launch')+t('点火发射','Launch')
+    ui.solo.hidden=!m.canShip||m.boosterParked
+    ui.restart.hidden=m.mode==='idle'&&!m.manualWater
     ui.readout.hidden=m.mode==='idle'||m.mode==='count'&&m.clock< -2.5
-  }
-  ui.start.disabled=m.mode==='caught'&&!m.canLower
-  if(m.mode==='caught'){
-    ui.start.textContent=m.canLower?(m.shipReturn&&!m.transfer?t('复装 · 5','Restack · 5'):t('下放 · 5','Lower · 5'))
-      :t('稳定中 ','Settling ')+Math.ceil(m.settle-m.caughtTime)+' s'
   }
   timer.textContent=clockLabel(m.clock)
   if(!ui.readout.hidden){

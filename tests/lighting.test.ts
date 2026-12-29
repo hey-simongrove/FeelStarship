@@ -3,8 +3,39 @@ import test from 'node:test'
 import { Color, Group, InstancedMesh, Matrix4, Scene, Texture, Vector3, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { purgePort } from '../src/airframe'
 import { launchEffects } from '../src/effects'
+import { createBoosterPlume } from '../src/plume'
 import { Mission } from '../src/flight'
 import { towerReflection } from '../src/reflections'
+
+test('booster exhaust tracks the firing rings, cuts off at staging and relights only for booster landing',()=>{
+  const scene=new Scene(),m=new Mission()
+  const update=createBoosterPlume(scene,new Texture())
+  const jets=scene.children[0] as InstancedMesh
+  function check(dt:number,count:number){
+    m.update(dt)
+    update(m.clock,m)
+    assert.equal(jets.visible,count>0)
+    if(!count)return
+    assert.equal(jets.count,count+1) // Nozzle volumes plus the mixed wake.
+    assert.ok(jets.position.equals(m.position)&&jets.quaternion.equals(m.attitude))
+  }
+  m.launch()
+  check(7,0)
+  check(.6,3)
+  check(.4,13)
+  check(1,33)
+  check(15,33)
+  check(13,0)
+  m.recover()
+  check(1,0)
+  check(5,13)
+  check(12,3)
+  check(9,0)
+  m.reset()
+  m.recover(true)
+  check(1,0)
+  check(25,0)
+})
 
 test('the pad reflection catches up after motion and resets even when already stationary',()=>{
   const captures:Texture[]=[]

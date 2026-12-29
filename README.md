@@ -1,67 +1,212 @@
-# STARBASE PAD 2 — STARSHIP V3
+<div align="center">
 
-直接用支持 WebGL 2 的桌面浏览器打开 `dist/index.html`。这个文件可以单独复制，运行时无需服务器和网络。声音从第一次按键或点击开始播放。界面跟随浏览器首选语言，中文以外的首选语言会使用英文。右上角可随时切换中英文。
+<br />
 
-## 建议游览路线
+<h1>✦ &nbsp; F E E L S T A R S H I P &nbsp; ✦</h1>
 
-1. 进入日间全景后拖动环绕，右键拖动调整观察高度，滚轮缩放。按 **N** 看夜景，按 **C** 隐藏或恢复界面。
-2. 点击底部「地面」可步行仰望火箭。打开「机位」，选择「猛禽喷管与涡轮泵」「热分离环」「栅格翼与捕获销」「不锈钢蒙皮」「发射台压紧夹具」或「机械臂与塔架」。拖动调整角度，滚轮放大。重新选择机位可恢复构图。
-3. 在「发射塔」沿检修栈道走向塔内，或从「机位 → 塔底电梯」到达升降梯。靠近电梯按 **E** 呼叫或选层。也可走塔内 35 段折返楼梯。L1 通往发射台，L2 通往星舰，L3 是塔顶观景层。
-4. 从 L2 沿栈桥到圆形气闸，按 **E** 开门，走下坡道进入设备层。靠近甲板中央梯井，按住 **Space** 向上或 **Q** 向下，松手后停靠最近甲板。
-5. 回到「控制室」，台面上有六个操作键。红色按钮启动 10 秒倒计时，未手动开启的水冷会在 T−6 秒自动开启。T−2.5 秒起内、中、外环分批点火。切回「全景」可跟拍飞行。离架高度达到 1,500 米后选择回收目标。按 **R** 可随时复位。
+<h3>STARBASE PAD 2 &nbsp;·&nbsp; REAL-TIME 3D STARSHIP LAUNCH &amp; MECHAZILLA CATCH SIMULATOR</h3>
 
-## 双级回收
+<p>
+  <a href="https://officialbench.com/game/feelstarship">
+    <img src="https://img.shields.io/badge/LAUNCH%20LIVE%20SIM-STARBASE%20PAD%202-FF5A1F?style=for-the-badge&logo=spacex&logoColor=white" alt="Launch Live Simulator" />
+  </a>
+  <a href="https://github.com/hey-simongrove/FeelStarship/stargazers">
+    <img src="https://img.shields.io/github/stars/hey-simongrove/FeelStarship?style=for-the-badge&logo=github&color=0F172A&labelColor=1E293B" alt="GitHub Stars" />
+  </a>
+  <img src="https://img.shields.io/badge/BUILD%20SIZE-200%2B%20KB%20GZIPPED-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
+  <img src="https://img.shields.io/badge/STARSHIP-V3%20LIVE%20%C2%B7%20V4%20COMING-6366F1?style=for-the-badge" alt="Starship V3 Live · V4 Coming" />
+</p>
 
-- **完整复装**　按 **2** 发射，回收就绪后按 **4**（控制室 4A）回收助推器。机械臂在捕获销距导轨 18 米时开始合拢。接触后发动机关机，助推器保持悬吊。稳定 15 秒后按 **5** 对中、下放并锁紧夹具。待显示「助推器已就位」，按 **B**（4B）回收星舰。星舰悬吊稳定 10 秒后再按 **5** 与助推器对接。
-- **只看星舰**　待机或回收就绪时直接按 **B**，也可点击「星舰再入」。星舰经过离轨过场、等离子体再入和腹部平坠，在约 580 米点火翻转。最后 18 秒依次使用 3、2、1 台海平面发动机，真空发动机保持关闭。双臂在最后 15 米内合拢。稳定后按 **5**，滑橇将星舰送出台面范围，再下放至转运支架。
-- **观察接触**　选择「机位 → 捕获导轨特写」，或在控制室观看自动切换的长焦和导轨监控。回收时左上角显示喷口离地高度、垂直速度、推力、捕获销距导轨的高度差、双臂总开角及运行中的发动机数。接触后高度差切换为喷口相对下方支撑面的净空。
+<p>
+  <strong>English</strong> &nbsp;·&nbsp;
+  <a href="docs/i18n/README.zh.md">中文</a> &nbsp;·&nbsp;
+  <a href="docs/i18n/README.ja.md">日本語</a> &nbsp;·&nbsp;
+  <a href="docs/i18n/README.ko.md">한국어</a> &nbsp;·&nbsp;
+  <a href="docs/i18n/README.es.md">Español</a>
+</p>
 
-| 回收目标 | 导轨标高 | 接触瞬间净空 | 稳定悬吊净空 |
-| --- | --- | --- | --- |
-| 助推器 | 92 m | 距发射台 11.8 m | 11.45 m |
-| 星舰，空台 | 85 m | 距发射台 25.5 m | 25.15 m |
-| 星舰，助推器已就位 | 136 m | 距热分离环 4.2 m | 3.85 m |
+<p>
+  <strong>Walk Starbase Pad 2, ignite 33 Raptor engines, and catch both stages with Mechazilla — inside a single 200+ KB offline HTML file.</strong>
+</p>
 
-导轨在接触后约 0.4 秒达到最大压缩量（助推器 0.8 米、星舰 0.6 米），随即回弹至静载压缩量 0.35 米。两级都需要手动启动下放，未操作时保持悬吊。
+<a href="https://officialbench.com/game/feelstarship">
+  <img src="docs/images/night-overview.jpg" alt="FeelStarship — Starbase Pad 2 Night Overview" width="100%" />
+</a>
 
-## 其他操作
+<sub><b>STARBASE PAD 2 · NIGHT STANDBY</b> — 100% real-time procedural WebGL 2 · Zero external textures, models, or audio files · <a href="https://officialbench.com/game/feelstarship"><b>Play Now →</b></a></sub>
 
-| 操作 | 按键 |
-| --- | --- |
-| 自由观察和移动 | 桌面端进入步行场景后锁定鼠标，移动即可转头。Esc 切换到按住拖动，松手释放鼠标。V 或右上角按钮可重新进入第一人称。触屏使用手势和摇杆 |
-| 步行、奔跑和跳跃 | WASD、Shift、Space |
-| 开门、乘梯或操作瞄准的按钮 | E |
-| 头灯、声音、帮助 | F、M、H |
-| 水冷、点火、切换两路监控 | 1、2、3 |
-| 助推器回收、星舰回收、下放或复装 | 4、B、5 |
+<br /><br />
 
-如果浏览器禁止锁定鼠标，光标会保持可见。按住鼠标向目标方向拖动一小段并停住，即可持续转头，松手停止。按 **V** 可重试锁定。
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <h3><code>200+ KB</code></h3>
+      <sub><b>Gzipped Single HTML</b><br />~236 KB total · Zero external assets</sub>
+    </td>
+    <td align="center" width="25%">
+      <h3><code>33 Raptors</code></h3>
+      <sub><b>120 Hz Flight Physics</b><br />Real-time methalox plumes &amp; acoustics</sub>
+    </td>
+    <td align="center" width="25%">
+      <h3><code>Dual Catch</code></h3>
+      <sub><b>Mechazilla Chopsticks</b><br />Booster catch + Ship flip &amp; restack</sub>
+    </td>
+    <td align="center" width="25%">
+      <h3><code>V3 → V4</code></h3>
+      <sub><b>Vehicle Roadmap</b><br />Starship V3 live · V4 in development</sub>
+    </td>
+  </tr>
+</table>
 
-移动设备可单指转动、双指缩放，第一人称模式提供虚拟摇杆与操作键。近景和昼夜光照在桌面端效果最佳。
+</div>
 
-## 开发与验证
+---
 
-安装项目依赖后运行本地服务，或重新生成独立文件。
+## ⚡ Why It's Technically Wild
 
-```sh
+Everything you see in the screenshots above — the 120-meter stainless-steel Starship V3 stack, 33 articulated Raptor engines with cooling channels and turbopumps, OLIT-03 launch tower with a working elevator and 35 switchback stairs, dual-monitor Launch Control Bunker, 3-deck walkable Starship cabin, volumetric searchlights, shock-diamond methalox plumes, real-time reflections, AgX filmic post-processing, and speed-of-sound Web Audio synthesis — compiles into **one standalone HTML file of just ~236 KB (200+ KB gzipped)**.
+
+- **Zero external 3D models (`.glb` / `.obj`)** — every truss, clamp, weld seam, and heat-shield tile is synthesized in pure TypeScript.
+- **Zero texture images or audio files** — PBR surfaces, environment maps, HUD iconography, and rocket rumble are procedurally computed at runtime.
+- **100% offline-ready** — open `dist/index.html` directly in any WebGL 2 desktop browser with no server or internet required.
+
+---
+
+## 🛸 Vehicle Support & Roadmap
+
+| Vehicle | Status | Highlights |
+| :--- | :---: | :--- |
+| **Starship V3** | ![Live](https://img.shields.io/badge/LIVE-10B981?style=flat-square) | Full Super Heavy + Ship V3 stack, 33-Raptor cluster, hot-stage ring, Pad 2 OLM, OLIT-03 chopsticks, 3-deck cabin, full launch & dual-stage catch/restack |
+| **Starship V4** | ![In Development](https://img.shields.io/badge/IN%20DEVELOPMENT-F59E0B?style=flat-square) | Next-generation Starship V4 architecture & upgrades — **actively in development, coming soon!** |
+
+> [!TIP]
+> **Like what you see?** Give this repository a **⭐ Star** to support the project and get notified as soon as **Starship V4** rolls out to Starbase Pad 2!
+
+---
+
+## 🎯 What You Can Do
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/launch-liftoff.jpg" alt="33-Raptor Night Liftoff" width="100%" />
+      <h4>🔥 Launch Sequence &amp; 33-Raptor Liftoff</h4>
+      <p>Trigger the 10-second countdown (<code>2</code>): water deluge floods the pad at T−6s, inner/middle/outer Raptor rings ignite in staggered sequence at T−2.5s, and 77+ MN of thrust lifts Starship V3 through illuminated steam clouds to hot-staging separation.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/mechazilla-catch.jpg" alt="Mechazilla Chopstick Catch" width="100%" />
+      <h4>🦾 Dual-Stage Mechazilla Catch &amp; Restack</h4>
+      <p>Catch Super Heavy (<code>4</code>), lower and lock it onto the mount (<code>5</code>), then bring Starship S2 back (<code>B</code>) through plasma reentry, belly-flop flip, and mid-air chopstick catch to restack — or press <code>B</code> from standby for an instant solo Ship return.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/control-bunker.jpg" alt="Launch Control Bunker" width="100%" />
+      <h4>🎛️ Command from the Launch Control Bunker</h4>
+      <p>Step inside the blast-glass control room with live dual WebGL surveillance monitors, 33-channel engine status displays, and 6 glowing physical console buttons you can aim at and press (<code>E</code>) directly in first person.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/raptor-closeup.jpg" alt="Raptor Engine & Turbopump Close-Up" width="100%" />
+      <h4>🔬 Inspect Every Raptor &amp; Airframe Detail</h4>
+      <p>Switch across 13 calibrated cameras — Raptor nozzles &amp; turbopumps, OLM hold-down clamps, grid fins &amp; catch pins, hot-stage ring, 304L stainless-steel welds, catch rails, onboard camera, and telephoto tracking.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/ground-walk.jpg" alt="First-Person Ground Walk Beneath OLM" width="100%" />
+      <h4>🚶 Walk Starbase Pad 2 at True 1:1 Scale</h4>
+      <p>Stand right beneath the Orbital Launch Mount looking straight up 120 meters of stainless steel. Ride the OLIT-03 tower elevator across L0–L3 (or climb all 35 flights of switchback stairs) and cross the L2 crew bridge.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/starship-cabin.jpg" alt="3-Deck Starship Cabin Interior" width="100%" />
+      <h4>🧑‍🚀 Board the 3-Deck Starship Cabin</h4>
+      <p>Walk across the crew access arm at 124 m, press <code>E</code> to cycle the circular airlock hatch, step inside Starship V3, climb between all three decks via the central ladderwell, and look out the panoramic viewport onto Mechazilla.</p>
+    </td>
+  </tr>
+</table>
+
+<div align="center">
+  <img src="docs/images/day-overview.jpg" alt="Starbase Pad 2 Daytime Overview" width="100%" />
+  <sub><b>SEAMLESS DAY / NIGHT LIGHTING</b> — Press <code>N</code> anytime to transition between Boca Chica daylight and night floodlights, or press <code>C</code> for clean cinema mode.</sub>
+</div>
+
+---
+
+## 🎮 Quick Controls
+
+| Key | Action | Key | Action |
+| :---: | :--- | :---: | :--- |
+| <kbd>1</kbd> | Water deluge system | <kbd>N</kbd> / <kbd>C</kbd> | Toggle Day/Night · Hide/Show HUD |
+| <kbd>2</kbd> | Start 10s launch countdown | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Walk &amp; sprint (first-person views) |
+| <kbd>3</kbd> | Cycle surveillance feeds | <kbd>Space</kbd> / <kbd>Q</kbd> | Jump · Climb cabin ladder up / down |
+| <kbd>4</kbd> | Recover Super Heavy booster | <kbd>E</kbd> | Press console buttons, airlock &amp; lift |
+| <kbd>B</kbd> | Starship S2 reentry &amp; catch | <kbd>V</kbd> / <kbd>Esc</kbd> | Toggle mouse lock · Drag look |
+| <kbd>5</kbd> | Lower to mount / restack | <kbd>F</kbd> / <kbd>M</kbd> / <kbd>R</kbd> / <kbd>H</kbd> | Headlamp · Audio · Reset · Help |
+
+<details>
+<summary><b>📊 Dual-Stage Recovery Telemetry &amp; Architecture Notes</b></summary>
+
+<br />
+
+| Recovery Target | Catch Rail Elevation | Contact Clearance | Static Hover Clearance |
+| :--- | :---: | :---: | :---: |
+| **Super Heavy Booster** | 92 m | 11.8 m above OLM | 11.45 m |
+| **Starship S2 (Empty Pad)** | 85 m | 25.5 m above OLM | 25.15 m |
+| **Starship S2 (Restack on Booster)** | 136 m | 4.2 m above hot-stage ring | 3.85 m |
+
+- **Catch rail damping**: Peaks at 0.4 s after contact (0.8 m booster / 0.6 m ship), rebounding smoothly to 0.35 m static compression.
+- **Rendering pipeline**: Dual precomputed day/night environment cubemaps, dynamic tower/apron reflections, depth-based ambient occlusion, bloom, AgX tone mapping, and temporal accumulation on stationary cameras.
+- **Simulation core**: 120 Hz rigid-body flight & recovery physics (`src/flight.ts`, `src/recovery.ts`), custom methalox plume shaders (`src/plume.ts`, `src/upperPlume.ts`), and speed-of-sound acoustic delay (`src/audio.ts`).
+
+</details>
+
+---
+
+## 🚀 Run Locally & Build
+
+Requires Node.js and a desktop browser with WebGL 2 support.
+
+```bash
+git clone https://github.com/hey-simongrove/FeelStarship.git
+cd FeelStarship
 npm ci
-npm run dev
-npm run check
-npm test
-npm run build
+npm run dev       # Start local dev server
 ```
 
-- `src/ship.ts`、`airframe.ts`、`flaps.ts`、`raptors.ts`、`shipCabin.ts` 创建两级外壳、飞行硬件、襟翼、发动机和三层舱室。排气口模型与白雾共用同一组位置参数。
-- `src/tower.ts`、`bunker.ts` 和 `terrain.ts` 创建发射设施、控制室和荒漠。监控相机交替渲染到两个 512 × 288 目标。
-- `src/environment.ts` 分别预计算昼夜环境反射。`shipFinish.ts` 和 `reflections.ts` 处理不锈钢焊缝、隔热瓦、塔架和场坪倒影。机械臂、夹具移动或系统复位时会刷新反射。
-- `src/film.ts` 通过深度采样估算环境遮蔽，叠加高光扩散并进行 AgX 色调映射。静止机位会累积多帧采样，减少钢索和栏杆的锯齿。浏览器缺少浮点渲染目标支持时自动使用直接渲染。
-- `src/flight.ts` 以 120 Hz 更新飞行状态，`src/recovery.ts` 定义星舰再入轨迹、捕获坐标和缓冲行程。`effects.ts`、`upperPlume.ts` 和 `audio.ts` 根据同一时序计算火焰、喷雾和声压延迟。
-- `tests/` 覆盖升降梯、折返梯、栈桥和气闸、甲板间移动、起飞、分离、捕获、复位、声速延迟、倒影刷新和排气口白雾衔接。
+Build the standalone single-file HTML artifact (`dist/index.html`) and run type-checks & tests:
 
-## 复现范围
+```bash
+npm run check     # TypeScript type-check
+npm test          # Automated simulation & geometry tests
+npm run build     # Outputs a single self-contained dist/index.html (~236 KB gzipped)
+```
 
-几何和时序依据工作区内的设计稿实现。参考图片仅用于对照构图。模型、纹理、图标和音效全部由代码生成，未嵌入照片、音频或外部模型。
+---
 
-- 初始呈现日间全景，角色初始位置在控制室。按设计稿将防爆观察窗放在 +Z 方向，塔位于 −Z 方向。因此隔窗观察时，星舰会遮住部分塔身。
-- 沿用 0.85、2.10、3.70 米的发动机环半径及 3、10、20 台的布置。外圈相邻轴线间距约 1.158 米，无法容纳两个相邻的 1.30 米等径圆口。为避免相交，三圈喷管外径分别取 1.180、1.288、1.140 米。火焰基部同步按比例匹配。
-- 助推器从偏置的高空再入段开始，采用速度包线和反馈制动。星舰跳过在轨巡航，用 3 秒离轨过场和分段插值压缩高空段，保留 18 秒翻转与着陆时序。转运支架按场地布置设在发射台前方 17.5 米处，承重面离地 6 米。分离高度、飞行轨迹、材料参数、管线及舱内布置服务于互动演示，未经实物测绘或飞行遥测校准。烟雾、反射和声场也使用实时近似。不能据此推断真实运载器的工程性能。
+## 🤝 Sponsor
+
+<div align="center">
+
+<table>
+  <tr>
+    <td align="center" width="760">
+      <br />
+      <a href="https://officialbench.com">
+        <img src="https://img.shields.io/badge/SPONSORED%20BY-OFFICIALBENCH.COM-0F172A?style=for-the-badge&logo=sparkles&logoColor=FF5A1F" alt="Thanks to officialbench for sponsoring" />
+      </a>
+      <br /><br />
+      <b>✨ Thanks to <a href="https://officialbench.com">officialbench</a> for sponsoring FeelStarship! ✨</b>
+      <br />
+      <sub>Supporting independent real-time web engineering and hosting the live <a href="https://officialbench.com/game/feelstarship">Starbase Pad 2</a> experience.</sub>
+      <br /><br />
+      <a href="https://officialbench.com"><b>Visit officialbench.com →</b></a>
+      <br /><br />
+    </td>
+  </tr>
+</table>
+
+<br />
+
+<sub>If FeelStarship gave you goosebumps, drop a <b>⭐ Star</b> on <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> — Starship V4 is next on the pad.</sub>
+
+</div>

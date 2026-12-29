@@ -7,7 +7,7 @@ const vs=`varying vec2 st;
 void main(){ st=uv; gl_Position=vec4(position.xy,0.,1.); }`
 const reconstruct=`varying vec2 st;
 uniform sampler2D zBuffer,frame;
-uniform vec2 size, clip, lens;
+uniform vec2 size, clip, lens, principal;
 float viewZ(vec2 uv) {
   float d=texture2D(zBuffer,uv).r;
   return clip.x/(1.-d*(1.-clip.x/clip.y));
@@ -16,7 +16,7 @@ vec3 pointAt(vec2 uv){
   // Match the reconstructed ray to the actual nearest depth texel, including
   // when the half-resolution pass and the drawing buffer have odd dimensions.
   vec2 center=(clamp(floor(uv*size),vec2(0.),size-1.)+.5)/size;
-  return vec3((center*2.-1.)*lens,-1.)*viewZ(center);
+  return vec3((center*2.-1.+principal)*lens,-1.)*viewZ(center);
 }
 `
 const lightPass=reconstruct+`
@@ -138,9 +138,9 @@ export function film(renderer:WebGLRenderer,scene:Scene,camera:PerspectiveCamera
   const frame=new WebGLRenderTarget(1,1,{type:HalfFloatType,depthTexture:depth,samples:2})
   const aux=()=>new WebGLRenderTarget(1,1,{type:HalfFloatType,depthBuffer:false})
   const light=aux(),a=aux(),b=aux()
-  const size=new Vector2(),clip=new Vector2(),lens=new Vector2()
+  const size=new Vector2(),clip=new Vector2(),lens=new Vector2(),principal=new Vector2()
   const ortho=new OrthographicCamera(-1,1,1,-1,0,1)
-  const u={zBuffer:{value:depth},frame:{value:frame.texture},size:{value:size},clip:{value:clip},lens:{value:lens}}
+  const u={zBuffer:{value:depth},frame:{value:frame.texture},size:{value:size},clip:{value:clip},lens:{value:lens},principal:{value:principal}}
   const shader=(fs:string,uniforms:Record<string,{value:unknown}>)=>new ShaderMaterial({
     vertexShader:vs,fragmentShader:fs,uniforms,depthWrite:false,depthTest:false,
   })
@@ -191,6 +191,7 @@ export function film(renderer:WebGLRenderer,scene:Scene,camera:PerspectiveCamera
     }
     clip.set(camera.near,camera.far)
     lens.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
+    principal.set(cx,cy)
     renderer.setRenderTarget(frame)
     renderer.render(scene,camera)
     if(samples){

@@ -7,6 +7,11 @@ const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 const up=new Vector3(0,1,0)
 const tmp=new Vector3(),torque=new Vector3(),dq=new Quaternion()
 export const COUNTDOWN_SECONDS=10
+export const STAGING_ALTITUDE=1500
+export const BOOSTER_THRUST_MN=maxForce/1e6
+export function ignitionLevels(t:number,levels:Vector3){
+  return levels.set(smooth(-2.5,-2,t),smooth(-2.2,-1.68,t),smooth(-1.8,-.24,t))
+}
 export type FlightMode='idle'|'count'|'flight'|'return'|'caught'|'lowering'|'parked'
 export class Mission {
   mode:FlightMode='idle'
@@ -40,7 +45,7 @@ export class Mission {
   operationTime=0
   private speedIntegral=0
   private accum=0
-  get canCatch(){return this.mode==='flight' && this.altitude>=1500}
+  get canCatch(){return this.mode==='flight' && this.altitude>=STAGING_ALTITUDE}
   get canShip(){return this.mode==='idle'||this.canCatch||this.mode==='parked'&&!this.shipReturn}
   get recovering(){return this.mode==='return'||this.mode==='caught'||this.mode==='lowering'||this.mode==='parked'}
   get body(){return this.shipReturn?this.upper:this.position}
@@ -51,6 +56,18 @@ export class Mission {
   get pinGap(){return this.body.y+this.pin*(1-2*(this.orientation.x**2+this.orientation.z**2))-this.railY}
   get settle(){return this.shipReturn?10:15}
   get canLower(){return this.mode==='caught'&&this.caughtTime+1e-8>=this.settle}
+  // The main control follows the full two-stage recovery. The individual
+  // console controls can also initiate a solo ship return.
+  get primaryAction(){
+    switch(this.mode){
+      case 'idle':return 'launch'
+      case 'count':return 'abort'
+      case 'flight':return this.canCatch?'booster':null
+      case 'caught':return !this.canLower?null:this.shipReturn&&!this.transfer?'restack':'lower'
+      case 'parked':return this.shipReturn?'reset':'ship'
+      default:return null
+    }
+  }
   get transfer(){return this.shipReturn&&!this.boosterParked}
   get flipTime(){return this.returnTime-FLIP_AT}
   get upperEngines(){return this.shipReturn?this.engines:this.separated&&this.upperFuel>0&&this.mode==='flight'?6:0}
@@ -151,7 +168,8 @@ export class Mission {
       if(this.mode==='count'){
         const t=this.clock
         this.engines=t>=-1.8?33:t>=-2.2?13:t>=-2.5?3:0
-        this.thrust=80.8*(3*smooth(-2.5,-2,t)+10*smooth(-2.2,-1.68,t)+20*smooth(-1.8,-.24,t))/33
+        const rings=ignitionLevels(t,tmp)
+        this.thrust=BOOSTER_THRUST_MN*(3*rings.x+10*rings.y+20*rings.z)/33
         this.consume(h)
         if(t>=0)this.mode='flight'
       }
@@ -182,7 +200,7 @@ export class Mission {
     if(speed>1e-8)this.attitude.multiply(dq.setFromAxisAngle(tmp.copy(this.omega).divideScalar(speed),speed*dt)).normalize()
   }
   private ascent(dt:number){
-    if(this.altitude>=1500)this.separate()
+    if(this.canCatch)this.separate()
     if(this.separated){
       this.thrust=this.engines=0
       // Continue the coast to apogee until the operator selects the re-entry scenario.
