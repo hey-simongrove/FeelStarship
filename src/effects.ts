@@ -51,8 +51,10 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
         if(data.z>=2.){
           if(s.g<.007)discard;
           float lit=smoothstep(.04,.64,light.x+1.1*(data.w-.5)+s.b-.68+.23*light.y);
-          vec3 steam=mix(vec3(.16,.27,.41),vec3(1.36,1.32,1.27),lit)*s.b;
-          steam*=mix(vec3(1.),vec3(.09,.13,.21),night);
+          // Match the floodlit volume in the monitors and on non-HDR devices.
+          vec3 shadow=mix(vec3(.16,.27,.41),vec3(.18,.23,.31),night);
+          vec3 crown=mix(vec3(1.36,1.32,1.27),vec3(.77,.82,.88),night);
+          vec3 steam=mix(shadow,crown,lit)*s.b;
           steam=mix(steam,steam*vec3(.95,.74,.53),data.z-2.);
           steam+=vec3(1.9,.74,.19)*glow*data.y*(1.36-data.w);
           gl_FragColor=vec4(steam,s.g*data.x);

@@ -218,7 +218,13 @@ void main(){
       float forward=phase*(1.-exp(-density*11.));
       vec3 indirect=mix(vec3(.044,.086,.14),vec3(.27,.41,.60),sky);
       vec3 direct=vec3(3.38,3.16,2.96)*beam*(1.+.68*forward);
-      vec3 color=mix(indirect+direct,indirect*.192+vec3(.066,.096,.15)*beam,night);
+      // At night the pad floodlights also reach the sides of the cloud.
+      // Wrap their white spill around the lobes, leaving cool occluded folds.
+      vec3 flood=mix(vec3(.10,.13,.18),vec3(.75,.81,.91),sky);
+      flood+=vec3(1.12,1.15,1.19)*(beam+.16*rim*(1.+fold));
+      // The dusty front and the trench sit beneath the lit crowns.
+      flood*=(1.-.65*dust)*(1.-.72*local);
+      vec3 color=mix(indirect+direct,flood,night);
       color*=mix(vec3(1.),vec3(.99,.68,.44),dust);
       float dy=max(0.,pos.y-max(nozzleY-10.,3.));
       float fire=power*exp(-.038*length(vec2(dist,dy)));
