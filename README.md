@@ -183,6 +183,10 @@ npm test          # Automated simulation & geometry tests
 npm run build     # Outputs a single self-contained dist/index.html (~236 KB gzipped)
 ```
 
+Only the [hosted game](https://officialbench.com/game/feelstarship) counts page views through OfficialBench's Umami Cloud proxy. The tracker omits query strings and URL fragments. Local builds and offline copies make no analytics requests.
+
+The hosted page needs the CSP in [deploy/game.conf](deploy/game.conf) to load `/stats/script.js` and send page views to `/stats/api/send`. Publishing the HTML alone leaves the server's CSP unchanged.
+
 ---
 
 ## 🤝 Sponsor

@@ -29,6 +29,20 @@ THE SOFTWARE.
     <meta name="theme-color" content="#11161a">
     <title>STARBASE PAD 2 — STARSHIP V3</title>
     <link rel="icon" href="data:,">
+    <script>
+      // Use OfficialBench's Umami proxy only on the hosted game page.
+      if (location.origin === 'https://officialbench.com' && location.pathname === '/game/feelstarship') {
+        const tracker = document.createElement('script')
+        tracker.async = true
+        tracker.crossOrigin = 'anonymous'
+        tracker.src = '/stats/script.js'
+        tracker.dataset.websiteId = '416bfdcd-18b1-4a4e-8ec5-cb0e0c12b887'
+        tracker.dataset.hostUrl = '/stats'
+        tracker.dataset.excludeSearch = 'true'
+        tracker.dataset.excludeHash = 'true'
+        document.head.append(tracker)
+      }
+    </script>
   </head>
   <body>
     <canvas id="world" aria-label="Starbase 二号发射场三维场景" data-label="Starbase Pad 2 in 3D"></canvas>
