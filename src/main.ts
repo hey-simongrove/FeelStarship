@@ -209,9 +209,10 @@ function enterScene(event:Event){
   ui.hud.hidden=false
   resize()
   sound.unlock()
-  if(event.type==='submit')enterLook()
+  if(event.type==='click')enterLook()
 }
-ui.setup.onsubmit=enterScene
+// Production CSP blocks form submission, including the submit event.
+$('#enter').onclick=enterScene
 ui.welcome.oncancel=enterScene
 function toggleSound(){
   sound.toggle()
@@ -346,7 +347,7 @@ function interact(id=selectedButton()){
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
   if(ui.welcome.open){
-    if(e.key==='Enter'&&e.target===$('#welcome-title'))ui.setup.requestSubmit()
+    if(e.key==='Enter'&&e.target===$('#welcome-title'))$('#enter').click()
     return
   }
   if(e.code==='Escape'){angles(false);release()}
