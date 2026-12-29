@@ -1,12 +1,14 @@
 import {
-  DepthTexture, FramebufferTexture, HalfFloatType, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
+  DepthTexture, FramebufferTexture, Frustum, HalfFloatType, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
   Scene, ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderer, WebGLRenderTarget,
 } from 'three'
+import { createSteamPass, steamBounds, type SteamSource } from './steam'
 
 const vs=`varying vec2 st;
 void main(){ st=uv; gl_Position=vec4(position.xy,0.,1.); }`
 const reconstruct=`varying vec2 st;
-uniform sampler2D zBuffer,frame;
+uniform sampler2D zBuffer,frame,steamBuffer;
+uniform bool hasSteam;
 uniform vec2 size, clip, lens, principal;
 float viewZ(vec2 uv) {
   float d=texture2D(zBuffer,uv).r;
@@ -32,6 +34,10 @@ void main(){
   vec3 p=pointAt(anchor);
   float z=-p.z;
   vec3 hdr=texture2D(frame,st).rgb;
+  if(hasSteam){
+    vec4 fog=texture2D(steamBuffer,st);
+    hdr=hdr*(1.-fog.a)+fog.rgb;
+  }
   float peak=max(hdr.r,max(hdr.g,hdr.b));
   vec3 bloom=hdr*smoothstep(1.15,3.4,peak)*min(1.,8./max(peak,.01));
   float ao=0.;
@@ -73,13 +79,31 @@ void main(){
 }`
 const finish=reconstruct+`
 uniform sampler2D lighting,halo;
+// Depth-aware reconstruction keeps thin latticework and hull edges sharp
+// even when the optical integral uses fewer pixels than the scene.
+vec4 steamAt(float z){
+  vec2 res=vec2(textureSize(steamBuffer,0));
+  vec2 base=floor(st*res-.5)+.5;
+  vec4 sum=vec4(0.);
+  float weights=0.;
+  for(int i=0;i<=1;i++)for(int j=0;j<=1;j++){
+    vec2 p=base+vec2(float(i),float(j));
+    vec2 f=1.-abs(st*res-p);
+    float dz=abs(viewZ(p/res)-z)/max(2.,.04*z);
+    float weight=f.x*f.y/(1.+dz*dz);
+    sum+=weight*texture2D(steamBuffer,p/res);
+    weights+=weight;
+  }
+  return sum/max(.0001,weights);
+}
 uniform float night,shake,retention;
 uniform sampler2D previous;
 float grain(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))))-.5;}
 void main(){
   vec2 px=1./size;
   vec2 shift=(st-.5)*shake*.00165;
-  vec3 radiance=texture2D(frame,st).rgb;
+  vec4 scene=texture2D(frame,st);
+  vec3 radiance=scene.rgb;
   if(shake>.015){
     radiance.r=texture2D(frame,st+shift).r;
     radiance.b=texture2D(frame,st-shift).b;
@@ -102,13 +126,14 @@ void main(){
     occlusion/=max(.001,weight);
   }
   vec3 flare=texture2D(halo,st).rgb;
-  radiance=radiance*(1.-occlusion*.86)+flare*(.114+.115*night);
+  vec4 fog=hasSteam?steamAt(z):vec4(0.);
+  radiance=radiance*(1.-occlusion*.86)*(1.-fog.a)+fog.rgb+flare*(.114+.115*night);
   gl_FragColor=vec4(max(vec3(0.),radiance),1.);
   #include <tonemapping_fragment>
   vec3 film=gl_FragColor.rgb;
   // Preserve the calibrated sky chromaticity and attenuate the aerial veil
   // only on nearby structures. Keep highlights soft through the AgX shoulder.
-  float covered=clamp(texture2D(frame,st).a,0.,1.);
+  float covered=mix(clamp(scene.a,0.,1.),1.,fog.a);
   // Terrain fades its coverage to zero at the horizon. Use that same
   // coverage on both sides, including when a plume crosses the skyline.
   float sky=smoothstep(1600.,4000.,z)*(1.-covered);
@@ -144,10 +169,14 @@ export function film(renderer:WebGLRenderer,scene:Scene,camera:PerspectiveCamera
   const shader=(fs:string,uniforms:Record<string,{value:unknown}>)=>new ShaderMaterial({
     vertexShader:vs,fragmentShader:fs,uniforms,depthWrite:false,depthTest:false,
   })
-  const gather=shader(lightPass,u)
+  const steamPass=createSteamPass(vs,reconstruct,u)
+  const volume=aux(),frustum=new Frustum()
+  const input={...u,steamBuffer:{value:volume.texture},hasSteam:{value:false}}
+  const maxPixels=matchMedia('(pointer:coarse)').matches?320000:780000
+  const gather=shader(lightPass,input)
   const blur=shader(blurPass,{image:{value:light.texture},stride:{value:new Vector2()}})
   const previous={value:new FramebufferTexture(1,1)},retention={value:0}
-  const composite=shader(finish,{...u,lighting:{value:light.texture},halo:{value:b.texture},
+  const composite=shader(finish,{...input,lighting:{value:light.texture},halo:{value:b.texture},
     night:{value:0},shake:{value:0},previous,retention})
   // A centred eight-position sequence with one visit to each row and column.
   // Fixed inspection cameras progressively resolve subpixel cables and gratings
@@ -170,7 +199,7 @@ export function film(renderer:WebGLRenderer,scene:Scene,camera:PerspectiveCamera
     surface.material=mat
     renderer.setRenderTarget(target);renderer.render(surface,ortho)
   }
-  function render(night:number,shake:number,stationary:boolean){
+  function render(night:number,shake:number,stationary:boolean,steam?:SteamSource){
     camera.updateMatrixWorld()
     currentView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     let stable=stationary&&lastNight===night&&shake<.001
@@ -193,7 +222,22 @@ export function film(renderer:WebGLRenderer,scene:Scene,camera:PerspectiveCamera
     lens.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
     principal.set(cx,cy)
     renderer.setRenderTarget(frame)
-    renderer.render(scene,camera)
+    // Auxiliary cameras keep the sprite approximation. Only the primary
+    // HDR view replaces the launch particles with their integrated volume.
+    input.hasSteam.value=false
+    if(steam&&frustum.setFromProjectionMatrix(currentView).intersectsBox(steamBounds)){
+      const material=steamPass(steam,camera.matrixWorld,night)
+      const count=steam.smoke.count
+      steam.smoke.count=steam.first
+      try{renderer.render(scene,camera)}
+      finally{steam.smoke.count=count}
+      const scale=Math.min(.9,Math.sqrt(maxPixels/(size.x*size.y)))
+      volume.setSize(Math.ceil(size.x*scale),Math.ceil(size.y*scale))
+      pass(material,volume)
+      input.hasSteam.value=true
+    }else{
+      renderer.render(scene,camera)
+    }
     if(samples){
       projection[8]=cx
       projection[9]=cy

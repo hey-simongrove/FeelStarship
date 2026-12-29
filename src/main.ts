@@ -614,7 +614,7 @@ function frame(dt:number){
   ship.ship.position.copy(mission.upper);ship.ship.quaternion.copy(mission.separated?mission.upperAttitude:mission.attitude)
   ship.update(time,player.hatch,mission.mode==='return'&&!mission.shipReturn?smooth(25,100,mission.pinGap)*.86:0,
     inside||hullNearby&&player.hatch>.01,night,mission.flaps,mission.skinHeat)
-  effects(time,mission,night)
+  const steam=effects(time,mission,night)
   ship.updateEngines(time,mission.shipReturn?0:mission.engines,mission.shipReturn?0:mission.thrust,mission.upperEngines,mission.gimbal)
   plasma(mission)
   upperFlame(time,mission.upperEngines,mission.upper.y,mission.gimbal)
@@ -641,7 +641,7 @@ function frame(dt:number){
     gloves.root.visible=walking&&!clean
   }
   const still=!mission.active&&!mission.water&&(mission.mode!=='caught'||mission.caughtTime>8)
-  finish.render(night,shake,!walking&&still&&!moved&&!padChanged&&night===nightTarget)
+  finish.render(night,shake,!walking&&still&&!moved&&!padChanged&&night===nightTarget,steam)
   if(!clean&&time>=uiTime){
     telemetry(mission)
     const prompt=actionName()

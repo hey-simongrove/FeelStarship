@@ -121,3 +121,34 @@ test('both stationary purge streams stay attached to their outlet lips',()=>{
     assert.ok(gaps.every(d=>d<.16),`outlet gaps at ${t}s: ${gaps}`)
   }
 })
+
+test('launch steam wraps the booster, rolls up on both sides and stays at the pad',()=>{
+  const scene=new Scene(),mission=new Mission()
+  const update=launchEffects(scene,{smoke:new Texture(),fields:new Texture()},[])
+  const smoke=scene.children.find(obj=>obj instanceof InstancedMesh&&obj.geometry.hasAttribute('parameters')) as InstancedMesh
+  const props=smoke.geometry.getAttribute('parameters'),matrix=new Matrix4()
+  mission.launch()
+  function steamAt(clock:number){
+    mission.update(clock-mission.clock)
+    update(clock+COUNTDOWN_SECONDS,mission,0)
+    const clouds:Vector3[]=[]
+    for(let i=0;i<smoke.count;i++){
+      if(props.getW(i)<2||props.getY(i)<.1)continue
+      smoke.getMatrixAt(i,matrix)
+      clouds.push(new Vector3().setFromMatrixPosition(matrix))
+    }
+    return clouds
+  }
+  assert.equal(steamAt(-2.6).length,0)
+  const liftoff=steamAt(0)
+  for(const sign of [-1,1]){
+    assert.ok(liftoff.some(({x,y,z})=>sign*z>5&&Math.hypot(x,z)<20&&y>35))
+  }
+  const rising=steamAt(1)
+  for(const sign of [-1,1]){
+    assert.ok(rising.some(({x,y})=>sign*x>100&&y>75))
+  }
+  const clearing=steamAt(9)
+  assert.ok(clearing.length>0&&clearing.every(p=>p.y<mission.position.y))
+  assert.equal(steamAt(24).length,0)
+})

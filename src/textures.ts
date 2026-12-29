@@ -66,7 +66,11 @@ export function createTextures(): Record<string,Texture> {
     const u=x/256-1,v=y/256-1,r=Math.sqrt(u*u+v*v), f=fb(x,y)
     const a=Math.max(0,1-r*r)
     const c=145+f*115-v*36
-    d[i]=d[i+1]=d[i+2]=c
+    // Keep the soft vent in R/A and pack a denser, scalloped steam puff in G/B.
+    const edge=.69-r+(f-.5)*.68
+    d[i]=c
+    d[i+1]=255*ease(Math.min(1,Math.max(0,edge*5.5+.35)))*Math.min(1,a*4)
+    d[i+2]=255*(.68+.48*(f-.5)+.18*Math.exp(-Math.abs(edge-.12)*7))
     d[i+3]=Math.min(1,Math.max(0,(1-r*1.48+(f-.5)*1.8)*2.5))*a*a*255
   })
   bake('fields',(x,y,i,d)=>{

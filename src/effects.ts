@@ -37,23 +37,39 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
         vec3 viewSun=mat3(viewMatrix)*sunDir;
         light.x=dot(uv-.5,viewSun.xy)+.34*viewSun.z;
         light.y=step(parameters.w,-.01);
+        if(parameters.w>=2.){
+          light.y=smoothstep(5.,85.,p.y);
+          data.x*=smoothstep(0.,.32*instanceMatrix[0][0],-q.z);
+        }
       }`,
     fragmentShader:`uniform sampler2D sprite;uniform float night,glow;
       varying vec4 data;varying vec2 vUV,light;
       void main(){
         vec4 s=texture2D(sprite,vUV);
-        if(s.a<.007)discard;
-        float shade=clamp(.84+light.x+.35*(data.w-.5),.21,1.53);
-        vec3 sun=mix(vec3(1.,.984,.949),vec3(.46,.55,.7),night);
-        sun=mix(sun,sun*vec3(.714,.535,.338),max(0.,data.z));
-        vec3 c=sun*shade*pow(s.r,2.55);
-        c+=night*vec3(.59,.49,.32)*data.y*s.r;
-        c+=vec3(3.15,1.33,.29)*data.y*glow*(1.45-data.w);
-        // Vapor crosses the work lights while the denser, ground-hugging
-        // exhaust cloud receives most of its illumination from underneath.
-        c+=light.y*s.r*mix(vec3(1.05,1.11,1.22),vec3(.88,.94,1.14),night)
-          *(.39+shade*.66)*(1.-.25*s.a);
-        gl_FragColor=vec4(c,s.a*data.x);
+        // Launch steam uses a separate density profile and receives cool
+        // skylight in the folds, direct sun on the crowns and fire below.
+        if(data.z>=2.){
+          if(s.g<.007)discard;
+          float lit=smoothstep(.04,.64,light.x+1.1*(data.w-.5)+s.b-.68+.23*light.y);
+          vec3 steam=mix(vec3(.16,.27,.41),vec3(1.36,1.32,1.27),lit)*s.b;
+          steam*=mix(vec3(1.),vec3(.09,.13,.21),night);
+          steam=mix(steam,steam*vec3(.95,.74,.53),data.z-2.);
+          steam+=vec3(1.9,.74,.19)*glow*data.y*(1.36-data.w);
+          gl_FragColor=vec4(steam,s.g*data.x);
+        }else{
+          if(s.a<.007)discard;
+          float shade=clamp(.84+light.x+.35*(data.w-.5),.21,1.53);
+          vec3 sun=mix(vec3(1.,.984,.949),vec3(.46,.55,.7),night);
+          sun=mix(sun,sun*vec3(.714,.535,.338),max(0.,data.z));
+          vec3 c=sun*shade*pow(s.r,2.55);
+          c+=night*vec3(.59,.49,.32)*data.y*s.r;
+          c+=vec3(3.15,1.33,.29)*data.y*glow*(1.45-data.w);
+          // Vapor crosses the work lights while the denser, ground-hugging
+          // exhaust cloud receives most of its illumination from underneath.
+          c+=light.y*s.r*mix(vec3(1.05,1.11,1.22),vec3(.88,.94,1.14),night)
+            *(.39+shade*.66)*(1.-.25*s.a);
+          gl_FragColor=vec4(c,s.a*data.x);
+        }
         #include <colorspace_fragment>
       }`
   }),COUNT)
@@ -72,9 +88,12 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
     const returning=mode==='return'||mode==='caught'
     const launchTime=mission.clock+2.5
     const spray=mission.wet>.01||(firing&&launchTime>0&&launchTime<26)||(returning&&mission.body.y<125&&mission.caughtTime<10)
-    const size=spray?COUNT:ventCount
+    const sprayEnd=ventCount+196
+    const skirtEnd=sprayEnd+144,frontEnd=skirtEnd+240
+    const size=!spray?ventCount:returning?COUNT:firing&&launchTime>0?frontEnd+60*8:sprayEnd
+    const padLight=1-smooth(30,155,mission.altitude)
     direction.copy(outward).applyQuaternion(mission.orientation)
-    let total=0
+    let total=0,first=0
     for(let i=0;i<size;i++){
       const [a,b,c,d,e]=seed[i]
       let x=0,y=0,z=0,r=1,alpha=0,dust=0,age=0
@@ -113,26 +132,17 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
           alpha=(1-age)**1.18*(tank?.48:supply?.93:.21+n*.94)
         }
         if(purge&&!tank)alpha*=(1-smooth(4,8,mission.caughtTime))*smooth(0,.15,mission.caughtTime)
-      }else if(i<ventCount+196){
+      }else if(i<sprayEnd){
         if(!mission.water||mission.wet<.01)continue
         age=(a+t*(.81+b*.21))%1
         x=(c-.5)*48;y=-1+age*(4+5*e)-age*age*5
         z=(i%2?1:-1)*(6.5-age*6)
         r=2+age*5
         alpha=mission.wet*(1-age)*.56
-      }else{
-        if(returning){
-          if(mission.body.y>125)continue
-          age=(a+t*.18)%1
-          alpha=(1-smooth(39,125,mission.body.y))*.45*(1-smooth(0,7,mission.caughtTime))
-        }else{
-          if(!firing||launchTime<=0)continue
-          const life=10+e*7
-          age=(a+launchTime/life)%1
-          const born=launchTime-age*life
-          if(born<0||born>10.5)continue
-          alpha=(1-smooth(6.4,10.5,born))*.74
-        }
+      }else if(returning){
+        if(mission.body.y>125)continue
+        age=(a+t*.18)%1
+        alpha=(1-smooth(39,125,mission.body.y))*.45*(1-smooth(0,7,mission.caughtTime))
         const distance=(1-Math.exp(-age*4.54))*(143+b*133)*(i%6===0?.35:1)
         const roll=age*9+e*5
         const w=Math.min(1,age*6)
@@ -140,18 +150,73 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
         z=(c-.5)*(8+85*w)+age*16
         y=-3+smooth(8,33,distance)*6+w*(3+Math.sin(roll*1.2)*6.4)+age**1.17*(8+d*68)
         r=(6+Math.sqrt(age)*(23+40*e))*1.29
-        if(returning){x=x*.46+mission.body.x;z+=mission.body.z;r*=.72;y*=.58}
+        x=x*.46+mission.body.x;z+=mission.body.z;r*=.72;y*=.58
         alpha*=(1-smooth(.54,1,age))
         dust=d<.2?1:0
+      }else{
+        if(!firing||launchTime<=0)continue
+        dust=2
+        if(i<skirtEnd){
+          // Steam curls up around the skirt. Stop feeding it as the jet
+          // clears the deck, leaving the last eddies to rise on their own.
+          const life=2.6+1.4*e
+          age=((i-sprayEnd)/144+launchTime/life)%1
+          const born=launchTime-age*life
+          if(born<=0||born>5)continue
+          // Steam vents preferentially along the two trench lips. Shear
+          // the upper part downwind, breaking the ring into rising tongues.
+          const angle=6.283*a+age*(b-.5)*2
+          const surge=.5+.5*Math.cos(angle*3.0+born*.9)
+          const radius=5+age*(9+19*c)+3*Math.sin(age*5)
+          x=radius*Math.cos(angle)
+          z=radius*Math.sin(angle)+age*age*15
+          y=7+age*(18+26*d+30*surge)
+          r=8+age*(13+16*b)
+          alpha=(.17+.32*surge)*smooth(0,.055,age)*smooth(0,.8,born)*(1-smooth(2.5,5,born))*(1-smooth(.46,1,age))
+        }else if(i<frontEnd){
+          // A low, dusty front spreads radially beyond the trench.
+          const life=7+e*5
+          age=(a+launchTime/life)%1
+          const born=launchTime-age*life
+          if(born<=0||born>10.5)continue
+          const distance=(1-Math.exp(-age*5))*(90+170*d)
+          x=distance*Math.cos(b*6.283)
+          z=distance*Math.sin(b*6.283)*.68+age*20
+          y=3+Math.sqrt(age)*(4+25*c)
+          r=13+Math.sqrt(age)*(44+37*e)
+          alpha=.73*smooth(0,.035,age)*smooth(0,.55,born)*(1-smooth(5,10.5,born))*(1-smooth(.5,1,age))
+          dust+=.94*(1-c)
+        }else{
+          // Each trench exit drives successive banks of rising steam.
+          // Share a trajectory across lobes so their silhouettes roll together.
+          const bank=Math.floor((i-frontEnd)/8)
+          const [speed,height,offset,phase,scale]=seed[bank]
+          const born=Math.floor(bank/2)*.32+phase*.19
+          const seconds=launchTime-born
+          if(seconds<=0)continue
+          age=seconds/(12+4*scale)
+          const spread=1-Math.exp(-seconds*.49)
+          const lift=(1-Math.exp(-seconds*.86))**2
+          const roll=(2.1+1.4*c)*Math.log1p(.54*seconds)+a*6.283
+          const width=spread*(20+17*scale)
+          const side=bank%2?1:-1
+          x=side*(spread*(94+136*speed)+width*Math.cos(roll))
+          z=spread*((offset-.38)*102+side*44)+width*(b-.5)*1.89+seconds*2.6
+          y=4+lift*(28+81*height)+18*(1-Math.exp(-seconds*.21))+width*Math.sin(roll)*.73
+          r=10+spread*(31+48*d)+age*14
+          alpha=.96*smooth(0,.52,seconds)*(1-smooth(4,9.6,born))*(1-smooth(.43,1,age))
+        }
       }
       if(alpha<.006)continue
-      const illumination=Math.exp(-.019*Math.sqrt(x*x+z*z+y*y))
+      const illumination=Math.exp(-.019*Math.sqrt(x*x+z*z+y*y))*(dust>=2?padLight:1)
       mat.makeScale(r,r,r).setPosition(x,y,z)
+      if(dust<2)first++
       smoke.setMatrixAt(total,mat)
       props.setXYZW(total++,a*6+age*(c-.5)*3,alpha,illumination,dust)
     }
     smoke.count=total
     smoke.instanceMatrix.needsUpdate=props.needsUpdate=true
+    if(total>first)return {smoke,first,elapsed:launchTime,power:glow.value*padLight,nozzleY:mission.position.y}
   }
 
   // Keep the diffraction patterns on the actual lenses, even in close-ups.
@@ -255,7 +320,7 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
     const size=mission.shipReturn?87:29+58*Math.sqrt(f)
     halos.setMatrixAt(0,mat.makeScale(size,size,size).setPosition(fireLight.position))
     halos.instanceMatrix.needsUpdate=true
-    vapour(t,mission,n)
+    return vapour(t,mission,n)
   }
   return update
 }
