@@ -15,6 +15,7 @@
   </a>
   <img src="https://img.shields.io/badge/%E6%9E%84%E5%BB%BA%E4%BA%A7%E7%89%A9-%E4%BB%85%20200%2B%20KB%20(GZIP)-0EA5E9?style=for-the-badge" alt="仅 200+ KB Gzip" />
   <img src="https://img.shields.io/badge/%E6%98%9F%E8%88%B0%E5%9E%8B%E5%8F%B7-V3%20%E5%B7%B2%E4%B8%8A%E7%BA%BF%20%C2%B7%20V4%20%E5%BC%80%E5%8F%91%E4%B8%AD-6366F1?style=for-the-badge" alt="星舰 V3 已上线 · V4 开发中" />
+  <img src="https://img.shields.io/badge/%E5%88%9B%E4%BD%9C%E5%BC%95%E6%93%8E-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="由 GPT-6.3-Astra Ultra 创作" />
 </p>
 
 <p>
@@ -69,6 +70,7 @@
 - **零外部 3D 模型（无 `.glb` / `.obj`）** — 每一根塔架桁架、压紧夹具、304L 不锈钢焊缝与隔热瓦均由 TypeScript 程序化构建。
 - **零外部贴图与音频文件** — PBR 金属质感、昼夜天空反射、界面图标与多声道发动机轰鸣全部实时合成。
 - **完全离线运行** — 直接用支持 WebGL 2 的桌面浏览器打开 `dist/index.html`，无需服务器和网络连接即可畅玩。
+- **由 GPT-6.3-Astra Ultra 倾力创作** — 整个项目的程序化 3D 架构、定制着色器、120 Hz 飞行动力学与声场合成均由 **GPT-6.3-Astra Ultra** 打造，展现前沿 AI 工程创作的极限表现力。
 
 ---
 
@@ -91,7 +93,7 @@
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="33 台猛禽发动机夜间点火起飞" width="100%" />
       <h4>🔥 33 台猛禽点火与全流程发射</h4>
-      <p>按下 <code>2</code> 启动 10 秒倒计时：T−6 秒水冷导流自动喷涌，T−2.5 秒起内、中、外三圈 33 台猛禽分批点火，超过 77 MN 推力托举星舰 V3 冲破被火光照亮的漫天蒸汽云，完成热分离爬升。</p>
+      <p>按下 <code>2</code> 启动 5 秒倒计时。T−3.5 秒水冷导流自动喷涌，T−2.5 秒起内、中、外三圈 33 台猛禽分批点火，超过 77 MN 推力托举星舰 V3 冲破被火光照亮的漫天蒸汽云，完成热分离爬升。</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="机械臂筷子空中捕获星舰" width="100%" />
@@ -137,7 +139,7 @@
 | 按键 | 功能 | 按键 | 功能 |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | 启闭水冷导流系统 | <kbd>N</kbd> / <kbd>C</kbd> | 昼夜切换 · 隐藏 / 显示界面 |
-| <kbd>2</kbd> | 启动 10 秒发射倒计时 | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 第一人称步行与奔跑 |
+| <kbd>2</kbd> | 启动 5 秒发射倒计时 | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 第一人称步行与奔跑 |
 | <kbd>3</kbd> | 切换双路监控机位 | <kbd>Space</kbd> / <kbd>Q</kbd> | 跳跃 · 舱内爬梯上行 / 下行 |
 | <kbd>4</kbd> | 回收超重助推器 | <kbd>E</kbd> | 操作控制台按键 / 开关气闸门 / 乘梯 |
 | <kbd>B</kbd> | 星舰主体再入与捕获 | <kbd>V</kbd> / <kbd>Esc</kbd> | 锁定鼠标第一人称 · 恢复拖动视角 |
@@ -206,6 +208,14 @@ npm run build     # 生成仅约 236 KB（gzip 后）的单文件 dist/index.htm
 </table>
 
 <br />
+
+<a href="https://www.spacex.com/">
+  <img src="https://img.shields.io/badge/%E8%87%B4%E8%B0%A2-SPACEX-0B1220?style=flat-square&logo=spacex&logoColor=white" alt="致谢 SpaceX" />
+</a>
+<br />
+<sub>致敬并感谢 <a href="https://www.spacex.com/">SpaceX</a> 不断突破航天边界，为本项目带来灵感。</sub>
+
+<br /><br />
 
 <sub>如果 FeelStarship 让你起了一身鸡皮疙瘩，欢迎在 <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> 点一颗 <b>⭐ Star</b> — 星舰 V4 正在路上！</sub>
 

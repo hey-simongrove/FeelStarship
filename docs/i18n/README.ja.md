@@ -15,6 +15,7 @@
   </a>
   <img src="https://img.shields.io/badge/%E3%83%93%E3%83%AB%E3%83%89%E3%82%B5%E3%82%A4%E3%82%BA-200%2B%20KB%20GZIP-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
   <img src="https://img.shields.io/badge/STARSHIP-V3%20%E5%AF%BE%E5%BF%9C%20%C2%B7%20V4%20%E9%96%8B%E7%99%BA%E4%B8%AD-6366F1?style=for-the-badge" alt="Starship V3 対応 · V4 開発中" />
+  <img src="https://img.shields.io/badge/CRAFTED%20WITH-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Crafted with GPT-6.3-Astra Ultra" />
 </p>
 
 <p>
@@ -69,6 +70,7 @@
 - **外部 3D モデルゼロ（`.glb` / `.obj` なし）** — すべてのトラス、クランプ、溶接跡、耐熱タイルを TypeScript でリアルタイム生成。
 - **外部テクスチャ・音声ゼロ** — PBR 金属表面、環境マップ、UI アイコン、エンジン音響まで完全プロシージャル合成。
 - **完全オフライン動作** — `dist/index.html` を WebGL 2 対応ブラウザーで直接開くだけ。サーバーも通信も不要です。
+- **GPT-6.3-Astra Ultra によって創造** — プロシージャル WebGL 2 設計からカスタムシェーダー、120 Hz 飛行物理・音響合成まで **GPT-6.3-Astra Ultra** を用いて構築され、次世代 AI エンジニアリングの可能性を体現しています。
 
 ---
 
@@ -91,7 +93,7 @@
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="33基ラプター夜間リフトオフ" width="100%" />
       <h4>🔥 33基ラプター点火＆フル打上げシーケンス</h4>
-      <p><code>2</code> キーで 10 秒カウントダウン開始。T−6 秒で水冷デリュージ噴射、T−2.5 秒から内・中・外リングの 33 基が順次点火し、77 MN 超の推力で蒸気雲を照らしながらリフトオフ＆ホットステージ分離へ。</p>
+      <p><code>2</code> キーで 5 秒カウントダウン開始。T−3.5 秒で水冷デリュージ噴射、T−2.5 秒から内・中・外リングの 33 基が順次点火し、77 MN 超の推力で蒸気雲を照らしながらリフトオフ＆ホットステージ分離へ。</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="メカジラ・チョップスティック捕獲" width="100%" />
@@ -137,7 +139,7 @@
 | キー | 操作 | キー | 操作 |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | 水冷デリュージ切替 | <kbd>N</kbd> / <kbd>C</kbd> | 昼夜切替 · HUD 表示 / 非表示 |
-| <kbd>2</kbd> | 10 秒打上げカウントダウン | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 一人称歩行・ダッシュ |
+| <kbd>2</kbd> | 5 秒打上げカウントダウン | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 一人称歩行・ダッシュ |
 | <kbd>3</kbd> | 監視カメラ映像切替 | <kbd>Space</kbd> / <kbd>Q</kbd> | ジャンプ · 船内ハシゴ上昇 / 下降 |
 | <kbd>4</kbd> | ブースター帰還・捕獲 | <kbd>E</kbd> | 管制ボタン・ハッチ・エレベーター操作 |
 | <kbd>B</kbd> | スターシップ再突入・捕獲 | <kbd>V</kbd> / <kbd>Esc</kbd> | マウスロック切替・ドラッグ視点復帰 |
@@ -185,6 +187,14 @@ npm run build     # 約 236 KB（Gzip 後）の単一ファイル dist/index.htm
 </table>
 
 <br />
+
+<a href="https://www.spacex.com/">
+  <img src="https://img.shields.io/badge/THANKS%20TO-SPACEX-0B1220?style=flat-square&logo=spacex&logoColor=white" alt="SpaceX に感謝" />
+</a>
+<br />
+<sub>宇宙開発の限界に挑み、本プロジェクトにインスピレーションを与えてくれた <a href="https://www.spacex.com/">SpaceX</a> に感謝します。</sub>
+
+<br /><br />
 
 <sub>FeelStarship を気に入っていただけたら、ぜひ <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> で <b>⭐ Star</b> をお願いします — 次は Starship V4 です。</sub>
 

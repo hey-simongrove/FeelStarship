@@ -15,6 +15,7 @@
   </a>
   <img src="https://img.shields.io/badge/%EB%B9%8C%EB%93%9C%20%ED%81%AC%EA%B8%B0-200%2B%20KB%20GZIP-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
   <img src="https://img.shields.io/badge/STARSHIP-V3%20%EC%A7%80%EC%9B%90%20%C2%B7%20V4%20%EA%B0%9C%EB%B0%9C%20%EC%A4%91-6366F1?style=for-the-badge" alt="Starship V3 지원 · V4 개발 중" />
+  <img src="https://img.shields.io/badge/CRAFTED%20WITH-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Crafted with GPT-6.3-Astra Ultra" />
 </p>
 
 <p>
@@ -69,6 +70,7 @@
 - **외부 3D 모델 없음 (`.glb` / `.obj` 제로)** — 모든 트러스, 클램프, 용접선, 열차폐 타일이 TypeScript 코드로 실시간 생성됩니다.
 - **외부 텍스처 및 오디오 파일 없음** — PBR 금속 표면, 환경 반사맵, HUD 아이콘, 엔진 사운드까지 런타임 합성.
 - **완벽한 오프라인 실행** — 서버나 인터넷 없이 WebGL 2 지원 브라우저에서 `dist/index.html`을 바로 열 수 있습니다.
+- **GPT-6.3-Astra Ultra로 제작** — 프로시저럴 WebGL 2 아키텍처부터 커스텀 셰이더, 120 Hz 비행 물리 및 음향 합성까지 **GPT-6.3-Astra Ultra**로 완성하여 차세대 AI 엔지니어링의 한계를 끌어올렸습니다.
 
 ---
 
@@ -91,7 +93,7 @@
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="33개 랩터 야간 이륙" width="100%" />
       <h4>🔥 33개 랩터 점화 &amp; 풀 발사 시퀀스</h4>
-      <p><code>2</code> 키로 10초 카운트다운 시작: T−6초 수냉 디루지 분사, T−2.5초부터 내·중·외곽 링 33개 엔진 순차 점화, 77 MN 이상의 추력으로 붉게 물든 수증기 구름을 뚫고 이륙 및 핫스테이지 분리를 진행합니다.</p>
+      <p><code>2</code> 키로 5초 카운트다운을 시작합니다. T−3.5초 수냉 디루지 분사, T−2.5초부터 내·중·외곽 링 33개 엔진 순차 점화, 77 MN 이상의 추력으로 붉게 물든 수증기 구름을 뚫고 이륙 및 핫스테이지 분리를 진행합니다.</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="메카질라 젓가락 공중 캐치" width="100%" />
@@ -137,7 +139,7 @@
 | 키 | 기능 | 키 | 기능 |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | 수냉 디루지 시스템 | <kbd>N</kbd> / <kbd>C</kbd> | 주야간 전환 · HUD 숨기기 / 표시 |
-| <kbd>2</kbd> | 10초 발사 카운트다운 | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 1인칭 걷기 및 달리기 |
+| <kbd>2</kbd> | 5초 발사 카운트다운 | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 1인칭 걷기 및 달리기 |
 | <kbd>3</kbd> | 감시 카메라 화면 전환 | <kbd>Space</kbd> / <kbd>Q</kbd> | 점프 · 객실 사다리 오르기 / 내리기 |
 | <kbd>4</kbd> | 슈퍼 헤비 부스터 회수 | <kbd>E</kbd> | 버튼 조작 · 에어록 해치 · 엘리베이터 |
 | <kbd>B</kbd> | 스타십 재진입 및 캐치 | <kbd>V</kbd> / <kbd>Esc</kbd> | 마우스 잠금 전환 · 드래그 시점 복귀 |
@@ -185,6 +187,14 @@ npm run build     # 약 236 KB (Gzip 후) 단일 파일 dist/index.html 빌드
 </table>
 
 <br />
+
+<a href="https://www.spacex.com/">
+  <img src="https://img.shields.io/badge/THANKS%20TO-SPACEX-0B1220?style=flat-square&logo=spacex&logoColor=white" alt="SpaceX에 감사" />
+</a>
+<br />
+<sub>우주 비행의 한계를 넓히며 이 프로젝트에 영감을 준 <a href="https://www.spacex.com/">SpaceX</a>에 감사드립니다.</sub>
+
+<br /><br />
 
 <sub>FeelStarship이 마음에 드셨다면 <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a>에서 <b>⭐ Star</b>를 눌러주세요 — 다음 주인공은 Starship V4입니다.</sub>
 

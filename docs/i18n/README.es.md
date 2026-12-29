@@ -15,6 +15,7 @@
   </a>
   <img src="https://img.shields.io/badge/TAMA%C3%91O-200%2B%20KB%20GZIP-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
   <img src="https://img.shields.io/badge/STARSHIP-V3%20DISPONIBLE%20%C2%B7%20V4%20PRONTO-6366F1?style=for-the-badge" alt="Starship V3 disponible · V4 pronto" />
+  <img src="https://img.shields.io/badge/CREADO%20CON-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Creado con GPT-6.3-Astra Ultra" />
 </p>
 
 <p>
@@ -69,6 +70,7 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
 - **Cero modelos 3D externos (`.glb` / `.obj`)** — cada viga, abrazadera, costura de soldadura y loseta térmica se genera en TypeScript puro.
 - **Cero imágenes o archivos de audio** — materiales PBR, mapas de entorno, iconos y el rugido de los motores se sintetizan en tiempo real.
 - **100% ejecutable sin conexión** — abre `dist/index.html` directamente en cualquier navegador de escritorio con WebGL 2, sin servidor ni internet.
+- **Creado con GPT-6.3-Astra Ultra** — toda la arquitectura procedural en WebGL 2, los shaders personalizados, la física de vuelo a 120 Hz y la síntesis acústica fueron diseñados y creados con **GPT-6.3-Astra Ultra**.
 
 ---
 
@@ -91,7 +93,7 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="Despegue Nocturno con 33 Motores Raptor" width="100%" />
       <h4>🔥 Ignición de 33 Raptors y Lanzamiento Completo</h4>
-      <p>Inicia la cuenta regresiva de 10 s (<code>2</code>): el diluvio de agua se activa en T−6 s, los anillos interior, medio y exterior encienden en secuencia desde T−2.5 s y más de 77 MN de empuje elevan a Starship V3 entre nubes de vapor iluminadas hasta la separación en caliente.</p>
+      <p>Inicia la cuenta regresiva de 5 s (<code>2</code>). El diluvio de agua se activa en T−3.5 s, los anillos interior, medio y exterior encienden en secuencia desde T−2.5 s y más de 77 MN de empuje elevan a Starship V3 entre nubes de vapor iluminadas hasta la separación en caliente.</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="Captura Aérea con Mechazilla" width="100%" />
@@ -137,7 +139,7 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
 | Tecla | Acción | Tecla | Acción |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | Sistema de diluvio de agua | <kbd>N</kbd> / <kbd>C</kbd> | Día/Noche · Ocultar/Mostrar HUD |
-| <kbd>2</kbd> | Iniciar cuenta regresiva (10 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Caminar y correr (primera persona) |
+| <kbd>2</kbd> | Iniciar cuenta regresiva (5 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Caminar y correr (primera persona) |
 | <kbd>3</kbd> | Cambiar cámaras de vigilancia | <kbd>Space</kbd> / <kbd>Q</kbd> | Saltar · Subir / bajar escalera interior |
 | <kbd>4</kbd> | Recuperar propulsor Super Heavy | <kbd>E</kbd> | Botones de consola, escotilla y ascensor |
 | <kbd>B</kbd> | Reentrada y captura de Starship | <kbd>V</kbd> / <kbd>Esc</kbd> | Bloquear ratón · Volver a arrastrar |
@@ -185,6 +187,14 @@ npm run build     # Genera un único archivo dist/index.html (~236 KB gzip)
 </table>
 
 <br />
+
+<a href="https://www.spacex.com/">
+  <img src="https://img.shields.io/badge/GRACIAS%20A-SPACEX-0B1220?style=flat-square&logo=spacex&logoColor=white" alt="Gracias a SpaceX" />
+</a>
+<br />
+<sub>Gracias a <a href="https://www.spacex.com/">SpaceX</a> por impulsar los límites de la exploración espacial e inspirar este proyecto.</sub>
+
+<br /><br />
 
 <sub>Si FeelStarship te puso la piel de gallina, déjanos una <b>⭐ Star</b> en <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> — Starship V4 es la siguiente en plataforma.</sub>
 

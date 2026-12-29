@@ -15,6 +15,7 @@
   </a>
   <img src="https://img.shields.io/badge/BUILD%20SIZE-200%2B%20KB%20GZIPPED-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
   <img src="https://img.shields.io/badge/STARSHIP-V3%20LIVE%20%C2%B7%20V4%20COMING-6366F1?style=for-the-badge" alt="Starship V3 Live · V4 Coming" />
+  <img src="https://img.shields.io/badge/CRAFTED%20WITH-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Crafted with GPT-6.3-Astra Ultra" />
 </p>
 
 <p>
@@ -69,6 +70,7 @@ Everything you see in the screenshots above — the 120-meter stainless-steel St
 - **Zero external 3D models (`.glb` / `.obj`)** — every truss, clamp, weld seam, and heat-shield tile is synthesized in pure TypeScript.
 - **Zero texture images or audio files** — PBR surfaces, environment maps, HUD iconography, and rocket rumble are procedurally computed at runtime.
 - **100% offline-ready** — open `dist/index.html` directly in any WebGL 2 desktop browser with no server or internet required.
+- **Crafted with GPT-6.3-Astra Ultra** — architected and engineered end-to-end with **GPT-6.3-Astra Ultra**, pushing procedural WebGL 2, custom shaders, and real-time flight simulation to the limit.
 
 ---
 
@@ -91,7 +93,7 @@ Everything you see in the screenshots above — the 120-meter stainless-steel St
     <td width="50%" valign="top">
       <img src="docs/images/launch-liftoff.jpg" alt="33-Raptor Night Liftoff" width="100%" />
       <h4>🔥 Launch Sequence &amp; 33-Raptor Liftoff</h4>
-      <p>Trigger the 10-second countdown (<code>2</code>): water deluge floods the pad at T−6s, inner/middle/outer Raptor rings ignite in staggered sequence at T−2.5s, and 77+ MN of thrust lifts Starship V3 through illuminated steam clouds to hot-staging separation.</p>
+      <p>Press <code>2</code> to start the 5-second countdown. Water floods the pad at T−3.5s, inner/middle/outer Raptor rings ignite in staggered sequence at T−2.5s, and 77+ MN of thrust lifts Starship V3 through illuminated steam clouds to hot-staging separation.</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/mechazilla-catch.jpg" alt="Mechazilla Chopstick Catch" width="100%" />
@@ -137,7 +139,7 @@ Everything you see in the screenshots above — the 120-meter stainless-steel St
 | Key | Action | Key | Action |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | Water deluge system | <kbd>N</kbd> / <kbd>C</kbd> | Toggle Day/Night · Hide/Show HUD |
-| <kbd>2</kbd> | Start 10s launch countdown | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Walk &amp; sprint (first-person views) |
+| <kbd>2</kbd> | Start 5s launch countdown | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Walk &amp; sprint (first-person views) |
 | <kbd>3</kbd> | Cycle surveillance feeds | <kbd>Space</kbd> / <kbd>Q</kbd> | Jump · Climb cabin ladder up / down |
 | <kbd>4</kbd> | Recover Super Heavy booster | <kbd>E</kbd> | Press console buttons, airlock &amp; lift |
 | <kbd>B</kbd> | Starship S2 reentry &amp; catch | <kbd>V</kbd> / <kbd>Esc</kbd> | Toggle mouse lock · Drag look |
@@ -206,6 +208,14 @@ npm run build     # Outputs a single self-contained dist/index.html (~236 KB gzi
 </table>
 
 <br />
+
+<a href="https://www.spacex.com/">
+  <img src="https://img.shields.io/badge/THANKS%20TO-SPACEX-0B1220?style=flat-square&logo=spacex&logoColor=white" alt="Thanks to SpaceX" />
+</a>
+<br />
+<sub>Thanks to <a href="https://www.spacex.com/">SpaceX</a> for pushing the boundaries of spaceflight and inspiring this project.</sub>
+
+<br /><br />
 
 <sub>If FeelStarship gave you goosebumps, drop a <b>⭐ Star</b> on <a href="https://github.com/hey-simongrove/FeelStarship">GitHub</a> — Starship V4 is next on the pad.</sub>
 
