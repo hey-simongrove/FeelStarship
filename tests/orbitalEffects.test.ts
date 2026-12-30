@@ -91,7 +91,7 @@ test('the entry glow follows the actual hinge transforms and disappears on a rev
   const edge=ship.getObjectByName(blade.name+' / shock layer') as InstancedMesh
   assert.equal(edge.instanceMatrix,blade.instanceMatrix)
   const snapshot=blade.instanceMatrix.array.slice()
-  m.seek(80300);turn(m.flaps);update(m)
+  m.seek(events.entry+454);turn(m.flaps);update(m)
   assert.notDeepEqual(edge.instanceMatrix.array,snapshot)
   assert.ok(edge.visible)
   const {heat,wind,speed}= (edge.material as ShaderMaterial).uniforms

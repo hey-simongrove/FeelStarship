@@ -167,7 +167,7 @@ export class Mission {
   get damper(){return compression(this.caughtTime,this.shipReturn)*(1-smooth(1,2,this.released))}
   get railY(){return this.armsY-this.damper}
   get sled(){
-    if(this.orbitalFlight&&this.shipReturn)return CATCH_Z*smooth(81112,81126,this.clock)
+    if(this.orbitalFlight&&this.shipReturn)return CATCH_Z*smooth(events.landing-24,events.landing-10,this.clock)
     if(!this.recovering)return 0
     if(this.mode==='return')return CATCH_Z*smooth(0,5,this.returnTime)
     return CATCH_Z+((this.transfer?STAND.z:0)-CATCH_Z)*smooth(0,this.alignTime,this.operationTime)
@@ -182,15 +182,21 @@ export class Mission {
   reset(){Object.assign(this,new Mission(this.vehicle,this.orbital))}
   seek(met:number){
     if(!this.orbital||!Number.isFinite(met))return
+    const countdown=met===-30?30:this.countdown
     this.reset()
-    const t=clamp(met,0,events.catch)
+    if(met<0){
+      this.launch(countdown)
+      this.update(Math.max(0,this.countdown+met))
+      return
+    }
+    const t=Math.min(met,events.catch)
     sampleFlight(this,t)
   }
   private replay(dt:number){
     if(this.rate===0)return
     // Consume only the fast part of a frame at the requested rate. Carry
     // the remaining wall time across the real-time finale and tower contact.
-    const slow=events.landing-6
+    const slow=events.approach
     const fastTime=this.rate>1?Math.max(0,(slow-this.clock)/this.rate):Infinity
     if(dt>=fastTime){
       this.clock=Math.max(slow,this.clock)

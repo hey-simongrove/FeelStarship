@@ -5,11 +5,12 @@ import { earthFrame, earthPosition, equator, polar } from '../src/earth'
 import { Mission, clockLabel } from '../src/flight'
 import { events } from '../src/orbit'
 import { trackAt } from '../src/track'
+import { flightTrack, recordedTime, trackWindow } from '../src/missionTime'
 import { V3, V4 } from '../src/vehicle'
 import { CATCH_Z } from '../src/recovery'
 import { surfaceHeight } from '../src/surfaceHeight'
 
-for(const vehicle of [V3,V4])test(vehicle.id+' follows Flight 15 from the countdown through insertion, 14 revolutions and catch',()=>{
+for(const vehicle of [V3,V4])test(vehicle.id+' completes one orbit, returns on the recorded approach and reaches the tower',()=>{
   const m=new Mission(vehicle,true)
   m.launch()
   m.update(vehicle.countdown)
@@ -39,25 +40,27 @@ for(const vehicle of [V3,V4])test(vehicle.id+' follows Flight 15 from the countd
   assert.ok(m.track.alt>276000&&m.track.alt<277000)
   assert.equal(m.track.lap,1)
   const start=m.track
-  advance(1590+start.period,'IN ORBIT',0)
-  assert.equal(m.track.lap,2)
+  assert.ok(Math.abs(events.deorbit-events.orbit-start.period)<.5)
+  advance(events.deorbit-.01,'IN ORBIT',0)
+  assert.equal(m.track.lap,1)
   assert.ok(Math.abs(m.track.lat-start.lat)<.6)
   assert.ok(start.lon-m.track.lon>21&&start.lon-m.track.lon<24)
   m.seek(events.deploy-.01)
   advance(2101,'PAYLOAD DEPLOY',0)
   advance(4659.9,'PAYLOAD DEPLOY',0)
   advance(4660,'IN ORBIT',0)
-  advance(77757,'DEORBIT',1)
-  assert.equal(m.track.lap,15)
-  advance(77767,'DESCENT',0)
-  advance(79846,'ATMOSPHERIC ENTRY',0)
-  advance(80300,'ATMOSPHERIC ENTRY',0)
+  advance(events.deorbit,'DEORBIT',1)
+  assert.equal(m.track.lap,1)
+  assert.equal(recordedTime(m.clock),77757)
+  advance(events.shutdown,'DESCENT',0)
+  advance(events.entry,'ATMOSPHERIC ENTRY',0)
+  advance(events.entry+454,'ATMOSPHERIC ENTRY',0)
   assert.ok(m.heating>.25)
-  advance(81130,'BELLY FLOP',0)
-  advance(81136,'FLIP',3)
-  advance(81146,'LANDING BURN',2)
-  advance(81153,'LANDING BURN',1)
-  advance(81154,'SHIP CAUGHT',0)
+  advance(events.landing-6,'BELLY FLOP',0)
+  advance(events.landing,'FLIP',3)
+  advance(events.landing+10,'LANDING BURN',2)
+  advance(events.catch-1,'LANDING BURN',1)
+  advance(events.catch,'SHIP CAUGHT',0)
   assert.equal(m.pinGap,0)
   assert.equal(m.upper.z,CATCH_Z)
   assert.equal(m.spread,0)
@@ -90,17 +93,17 @@ test('time scaling only advances its own mission, seeking is reversible, and a w
   assert.equal(a.clock,events.landing-6)
   assert.equal(a.rate,1)
   assert.equal(a.upperEngines,0)
-  assert.equal(clockLabel(a.clock),'T+22:32:10')
+  assert.equal(clockLabel(a.clock),'T+02:52:25')
   assert.equal(clockLabel(3600),'T+01:00:00')
   assert.equal(clockLabel(489),'T+08:09.0')
 })
 
 test('final approach stays in the launch complex and the catch pins reach their rail continuously',()=>{
   const m=new Mission(V3,true)
-  m.seek(81111)
+  m.seek(events.catch-43)
   const p=m.upper.clone()
   for(let i=1;i<=4300;i++){
-    m.seek(81111+i*.01)
+    m.seek(events.catch-43+i*.01)
     assert.ok(m.upper.distanceTo(p)<2.5)
     assert.ok(m.upper.y<=p.y+.01)
     p.copy(m.upper)
@@ -202,13 +205,13 @@ for(const vehicle of [V3,V4])test(vehicle.id+' releases from a continuous joint 
 
 for(const vehicle of [V3,V4])test(vehicle.id+' presents its shield on reentry and catches from the last recorded altitude',()=>{
   const m=new Mission(vehicle,true)
-  for(let t=events.entry;t<80880;t+=10){
+  for(let t=events.entry;t<events.subsonic-133;t+=10){
     m.seek(t)
     const shield=new Vector3(0,0,1).applyQuaternion(m.upperAttitude)
     assert.ok(shield.dot(m.upperVelocity.clone().normalize())>.48)
   }
   m.seek(events.catch)
-  const reference=m.track.alt-surfaceHeight(events.catch)-m.upper.y
+  const reference=m.track.alt-surfaceHeight(recordedTime(events.catch))-m.upper.y
   const rail=m.railY
   assert.equal(rail,vehicle===V3?136:162)
   const point=new Vector3()
@@ -216,7 +219,7 @@ for(const vehicle of [V3,V4])test(vehicle.id+' presents its shield on reentry an
     const t=events.landing+i/20
     m.seek(t)
     point.set(0,reference,0).applyQuaternion(m.upperAttitude).add(m.upper)
-    assert.ok(Math.abs(point.y+surfaceHeight(t)-m.track.alt)<1e-6)
+    assert.ok(Math.abs(point.y+surfaceHeight(recordedTime(t))-m.track.alt)<1e-6)
     assert.ok(m.pinGap>=0)
     assert.ok(m.upper.z>-7,'tail passes in front of the tower')
     if(m.spread<32){
@@ -248,5 +251,45 @@ test('ellipsoid and camera use geodetic height, with a separate eclipse test for
     if(t===1590)assert.equal(illumination,0)
     if(t===2870)assert.ok(f.localSun.y<0&&illumination>0&&illumination<1)
     if(t===3800)assert.equal(illumination,1)
+  }
+})
+
+test('one-lap clock omits exactly the archived middle section in both directions',()=>{
+  const cut=events.deorbit
+  const m=new Mission(V3,true)
+  assert.equal(recordedTime(cut),77757)
+  assert.equal(recordedTime(events.entry),79846)
+  assert.equal(recordedTime(events.catch),81154)
+  for(const t of [cut-1,cut,events.landing,events.deploy,cut+.125,cut-.25,events.catch]){
+    m.seek(t)
+    const sample=trackAt(recordedTime(t))
+    assert.deepEqual(m.track,{...sample,lap:1})
+    const {from,to,now}=trackWindow(t,sample.period)
+    assert.ok(from<=now&&now<=to)
+    assert.ok(t<cut?to<=cut:from>=77757)
+    assert.equal(m.track.lap,1)
+  }
+  m.seek(cut-1)
+  m.rate=300
+  m.update(1/60)
+  assert.equal(m.clock,cut+4)
+  assert.equal(m.phase,'DEORBIT')
+  assert.deepEqual(m.track,flightTrack(cut+4))
+  assert.equal(m.rate,300)
+})
+
+test('both ships return and reach the catch within one minute at 300× from liftoff',()=>{
+  for(const spec of [V3,V4]){
+    const m=new Mission(spec,true)
+    m.launch()
+    m.update(5)
+    m.rate=300
+    for(let i=0;i<60*30;i++){
+      m.update(1/30)
+      assert.ok(m.track.lap<=1)
+    }
+    assert.equal(m.mode,'caught')
+    assert.equal(m.rate,1)
+    assert.ok(Math.abs(m.pinGap)<1e-7)
   }
 })

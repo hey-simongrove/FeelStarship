@@ -1,6 +1,8 @@
 import type { Vector3 } from 'three'
 import { returnShockTime } from './atmosphere'
 import type { Mission } from './flight'
+import { events } from './missionTime'
+import { payloadState, releaseTime } from './payload'
 
 type Surface = 'sand' | 'grating' | 'concrete' | 'hull'
 type Effect = 'click' | 'door' | 'caught' | 'beep' | 'lift'
@@ -114,6 +116,8 @@ class Mixer {
   private gust:GainNode
   private lift:GainNode
   private interior:GainNode
+  private cabin:GainNode
+  private fan:BiquadFilterNode
   private exhaust:GainNode
   private rumble:OscillatorNode
   private lowpass:BiquadFilterNode
@@ -171,6 +175,19 @@ class Mixer {
     constant(58.5,this.interior,.11)
     constant(120,this.interior,.035)
 
+    // Onboard perspective in vacuum: structure-borne pump vibration and
+    // two softly beating fan harmonics over filtered ventilation noise.
+    this.cabin=gain(ctx,this.bus)
+    this.fan=filter(ctx,'bandpass',410,.84)
+    loop(this.bank.pink,this.fan,.77)
+    this.fan.connect(this.cabin)
+    constant(74.6,this.cabin,.17)
+    constant(149.2,this.cabin,.057)
+    constant(150.1,this.cabin,.035)
+    const airflow=filter(ctx,'bandpass',1440,1.2)
+    loop(this.bank.white,airflow,.61)
+    airflow.connect(gain(ctx,this.cabin,.18))
+
     this.exhaust=gain(ctx,this.bus)
     this.lowpass=filter(ctx,'lowpass',500,.65)
     loop(this.bank.brown,this.lowpass)
@@ -189,7 +206,7 @@ class Mixer {
   reset() {
     for(const source of this.transients)source.stop()
     this.transients.clear()
-    for(const node of [this.exhaust,this.crack,this.water,this.lift,this.vapor]){
+    for(const node of [this.exhaust,this.crack,this.water,this.lift,this.vapor,this.cabin]){
       node.gain.cancelScheduledValues(this.ctx.currentTime)
       node.gain.setTargetAtTime(0,this.ctx.currentTime,.015)
     }
@@ -226,7 +243,24 @@ class Mixer {
     source.playbackRate.value=.9+Math.random()*.2
     this.pulse(source,level,length,delay,attack,filter(this.ctx,'bandpass',hz,q))
   }
-  update(t:number,height:number,indoors:boolean,ship:boolean,lift:boolean,power:number,distance:number,deluge:number,vent:number,block4:boolean) {
+  deploy(cue:'drive'|'clear',fast:boolean){
+    if(cue==='drive'){
+      // Latch opens, then the dispenser motor spins up.
+      this.burst(2260,.26,.08)
+      this.tone(185,87,.12,.19,.012)
+      this.burst(450,.18,1.25,.06,'pink',1.3,.16)
+      this.tone(116,274,.041,1.35,.06,.17)
+    }else{
+      // Rail impact and a short confirmation chirp at physical separation.
+      const d=fast?.27:1
+      this.burst(860,.36,.26*d,0,'pink')
+      this.tone(143,55,.2,.52*d)
+      this.burst(2880,.17,.43*d,.038*d,'white',1.6)
+      this.tone(1580,1470,.045,.34*d,.05*d)
+      this.tone(782,1240,.052,.46*d,.21*d,.009)
+    }
+  }
+  update(t:number,height:number,indoors:boolean,ship:boolean,lift:boolean,power:number,distance:number,deluge:number,vent:number,block4:boolean,space=0) {
     const now=this.ctx.currentTime
     const target=(param:AudioParam,value:number,rate=.1)=>param.setTargetAtTime(value,now,rate)
     const air=clamp((height-50)/100)
@@ -238,6 +272,8 @@ class Mixer {
     target(this.wind.gain,density*breeze*(indoors?.041:.259+air*.21))
     target(this.gust.gain,density*breeze*(indoors?.003:.012+air*.115))
     target(this.interior.gain,indoors?(ship?.098:.063):0)
+    target(this.fan.frequency,420+67*Math.sin(t*.32)+21*Math.sin(t*.81),.4)
+    target(this.cabin.gain,space*(.126+.012*Math.sin(t*.57)),space?.38:.09)
     target(this.lift.gain,lift?.069:0,.085)
     target(this.water.gain,deluge*(indoors?.24:.45),.08)
     target(this.vapor.gain,vent*(indoors?.026:.076),.16)
@@ -277,6 +313,7 @@ export class Soundscape {
   toggle(){
     this.enabled=!this.enabled
     if(this.enabled)this.unlock()
+    else this.mixer?.reset()
     this.mixer?.mute(!this.enabled)
   }
   reset(){
@@ -348,6 +385,7 @@ export class Soundscape {
   }
   update(dt:number,time:number,listener:Vector3,mission:Mission,inBunker:boolean,inShip:boolean,liftMoving:boolean) {
     if(mission.orbitalFlight&&mission.rate===0){
+      this.previousMet=mission.clock
       this.mixer?.update(time,100000,false,false,false,0,0,0,0,false)
       return 0
     }
@@ -362,6 +400,11 @@ export class Soundscape {
     const indoors=inBunker||inShip
     const power=Math.pow(raw,.58)*attenuation*(indoors?.89:1)
     const m=this.enabled?this.mixer:undefined
+    const space=mission.orbitalFlight?clamp((Math.min(listener.y,mission.track.alt)-42000)/38000):0
+    if(m&&space&&mission.clock>=events.deploy&&mission.clock<=events.deployed+dt*mission.rate){
+      const cue=deploymentCue(this.previousMet,mission.clock,dt,mission.rate)
+      if(cue)m.deploy(cue,mission.rate>=60)
+    }
     const tick=mission.mode==='count'?Math.floor(mission.clock+1e-6):0
     if(inBunker && tick!==this.previousTick && tick<0){
       const hz=tick>=-3?1120:830
@@ -380,7 +423,7 @@ export class Soundscape {
     if(this.wave&&!this.heardBoom){
       this.waveAge+=dt
       arrival=this.waveAge+1e-9>=this.wave.distanceTo(listener)/soundSpeed
-    }else if(mission.orbitalFlight&&!this.heardBoom&&listener.y<1500&&mission.clock>81030&&mission.clock<81130){
+    }else if(mission.orbitalFlight&&!this.heardBoom&&listener.y<1500&&mission.clock>events.landing-106&&mission.clock<events.approach){
       const at=returnShockTime(listener)
       arrival=this.previousMet<at&&mission.clock>=at
     }
@@ -413,9 +456,19 @@ export class Soundscape {
     const farm=Math.hypot(listener.x+(block4?125:115),listener.z+(block4?48:45),listener.y-9)
     const vents=(mission.mode==='count'||(mission.mode==='caught'&&mission.caughtTime<8))?1:.25
     const vapor=air*Math.max(1/(1+farm/23),vents/(1+pad/59))
-    m?.update(time,listener.y,indoors,inShip,liftMoving,power,distance,spray,vapor,block4)
+    m?.update(time,listener.y,indoors,inShip,liftMoving,power,distance,spray,vapor,block4,space)
     const impact=clamp(power*.87+this.shock*.82+spray*.023)
     this.shake+=(impact-this.shake)*(1-Math.exp(-Math.max(0,dt)*(impact>this.shake?45:8)))
     return air*this.shake
   }
+}
+
+// Only play events crossed by forward playback. At high warp compress
+// each cycle to the release cue so closely spaced motors cannot pile up.
+export function deploymentCue(previous:number,met:number,dt:number,rate:number){
+  if(!(previous<met)||rate<=0||met-previous>dt*rate+1e-6)return
+  const state=payloadState(met)
+  if(state.count>payloadState(previous).count)return 'clear'
+  const start=releaseTime(state.cycle)
+  if(rate<60&&previous<start&&met>=start)return 'drive'
 }

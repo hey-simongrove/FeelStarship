@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, ShaderLib, Texture, Vector3, type WebGLRenderer } from 'three'
 import { launchOverview, overviewFov, padOffsetX, padOffsetZ, padSpacing, padBoundary } from '../src/launchSite'
+import { events } from '../src/missionTime'
 import { createRange, createSite } from '../src/site'
 import { V3, V4, type Vehicle } from '../src/vehicle'
 
@@ -121,6 +122,22 @@ for(const first of [V3,V4])test(first.id+' preview becomes two complete, indepen
   assert.equal(scene.children.length,2)
 })
 
+test('a setup flyover can show both pads and return to a single preview before entry',t=>{
+  const scene=new Scene(),range=createRange(scene,setup(t).build)
+  const old=range.select(V3)
+  range.enter()
+  const next=range.select(V4)
+  assert.equal(range.neighbor,old)
+  assert.ok(Math.abs(old.root.position.length()-padSpacing)<1e-6)
+  range.preview()
+  assert.equal(range.neighbor,undefined)
+  assert.deepEqual(scene.children,[next.root])
+  range.enter()
+  assert.equal(range.neighbor,old)
+  assert.ok(old.root.position.equals(new Vector3(-padOffsetX,0,-padOffsetZ)))
+  assert.equal(next.root.position.length(),0)
+})
+
 test('walking between pads preserves position, direction and input in either direction',t=>{
   const range=createRange(new Scene(),setup(t).build)
   range.enter()
@@ -190,7 +207,7 @@ test('orbital hardware, cabin exploration and automatic control-room cameras sta
     assert.ok(bay.visible&&!crew.visible&&!cabin.visible)
     assert.equal(site.feedOffset,vehicle===V3?2:3)
     site.feedOffset=1
-    mission.seek(81153)
+    mission.seek(events.catch-1)
     assert.equal(site.feedOffset,1)
     site.resetFeeds()
     assert.equal(site.feedOffset,vehicle===V3?3:4)

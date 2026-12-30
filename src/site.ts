@@ -134,6 +134,16 @@ export function createRange(scene:Scene,build:(vehicle:Vehicle)=>Site){
     scene.add(other.root)
     layout()
   }
+  // Both sites are visible during a setup flyover. Return to a single
+  // preview afterwards, keeping the built site for the next selection.
+  function preview(){
+    if(!paired||!other)return
+    paired=false
+    scene.remove(other.root)
+    other.root.position.set(0,0,0)
+    current.setPaired(false)
+    other.setPaired(false)
+  }
   function advance(dt:number){
     if(paired&&other){
       other.mission.update(dt)
@@ -149,5 +159,5 @@ export function createRange(scene:Scene,build:(vehicle:Vehicle)=>Site){
       return other.vehicle
     }
   }
-  return {select,enter,advance,crossing,get neighbor(){return paired?other:undefined}}
+  return {select,enter,preview,advance,crossing,get neighbor(){return paired?other:undefined}}
 }

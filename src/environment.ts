@@ -2,6 +2,7 @@ import { earthFrame, lightDirection, planetShader, spaceLight } from './earth'
 import { createEarthAtlas } from './earthAtlas'
 import type { Mission } from './flight'
 import { trackAt } from './track'
+import { recordedTime } from './missionTime'
 import { shipReference } from './orbit'
 import { BackSide, Color, MathUtils, DirectionalLight, FogExp2, HemisphereLight, Mesh, OrthographicCamera, PlaneGeometry, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Texture, Vector3, WebGLRenderer } from 'three'
 
@@ -86,7 +87,7 @@ export function surroundings(scene: Scene, renderer:WebGLRenderer, textures:Reco
       sunlight.copy(sunDirection)
       return
     }
-    padFrame.set(pad,t,padOffset)
+    padFrame.set(pad,recordedTime(t),padOffset)
     const solar=padFrame.localSun
     const dark=1-MathUtils.smoothstep(solar.y,-.12,.13)
     sunlight.copy(solar)
@@ -178,10 +179,10 @@ export function surroundings(scene: Scene, renderer:WebGLRenderer, textures:Reco
     let exposure=1,day=1
     lightDirection.copy(sunlight)
     if(space>0&&mission){
-      uMet.value=mission.clock
+      uMet.value=recordedTime(mission.clock)
       relative.subVectors(pos,mission.upper)
         .addScaledVector(axis.set(0,1,0).applyQuaternion(mission.upperAttitude),-shipReference(mission.vehicle.boosterHeight))
-      exposure=frame.set(mission.track,mission.clock,relative)
+      exposure=frame.set(mission.track,uMet.value,relative)
       day=MathUtils.smoothstep(frame.localSun.y,-.26,.36)
       lightDirection.lerp(frame.localSun,space).normalize()
       if(observer){frame.basis.identity();frame.eye.copy(observer)}

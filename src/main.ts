@@ -5,11 +5,12 @@ import { AgXToneMapping, HalfFloatType, MathUtils, PCFSoftShadowMap, Perspective
 import { V3, V4, type Vehicle } from './vehicle'
 import { createRange, createSite } from './site'
 import { launchOverview, overviewAngle, overviewFov } from './launchSite'
+import { padTransfer } from './padTransfer'
 import { createTextures } from './textures'
 import { smooth } from './terrain'
 import { surroundings } from './environment'
 import { events } from './orbit'
-import { bayHeight, daylightRelease, payloadState, releasePose, releaseTime } from './payload'
+import { bayHeight, payloadState, releasePose, releaseTime } from './payload'
 import { earthFrame } from './earth'
 import { createGlobe } from './globe'
 import { createOrbitHud } from './orbitHud'
@@ -25,6 +26,7 @@ let globeEye:Vector3|undefined
 const v=(x:number,y:number,z:number)=>new Vector3(x,y,z)
 const clamp=MathUtils.clamp
 const mobile=matchMedia('(pointer:coarse)').matches
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const views=['engines','down','onboard','tele','rail']
 // Inspection rigs are fixed to the hardware. Each has a calibrated clearance
 // for the orbit and a separate optical zoom so the lens stays outside the shell.
@@ -90,6 +92,7 @@ let pixelRatio=Math.min(2,devicePixelRatio),frames=0,qualityTime=0
 let feedFrame=0,feedTime=0,uiTime=0,hover=-1
 let theta=0,elevation=0,radius=250,trackY=73
 let framing=launchOverview(vehicle,1,true)
+let transfer:ReturnType<typeof padTransfer>|undefined
 let overviewAspect=1,footerFraction=0
 const shadowPos=v(1e3,1e3,1e3)
 let prevPhase='',lastZone=false
@@ -173,6 +176,7 @@ function recoveryRadius(){
   return (mission.shipReturn?162:198)*(vehicle===V4?1.19:1)
 }
 function cameraPreset(name:string){
+  stopTransfer()
   if(mission.orbitalFlight&&mission.stageTime>20&&['raptor','grid','hotstage'].includes(name)){
     name='upperArray'
     notify(t('助推器已分离，切换至二级发动机','Booster separated. Showing ship engines.'))
@@ -251,17 +255,8 @@ const orbitHud=createOrbitHud({
     reflection.invalidate()
     uiTime=0
   },
-  seek(met,dispenser=false){
+  seek(met,shot){
     if(!mission.orbital)return
-    if(met<0){
-      mission.reset()
-      site.resetFeeds()
-      sound.reset()
-      cameraPreset('overview')
-      control(1,30)
-      updateHud()
-      return
-    }
     const keepGlobe=view==='globe'&&met>events.orbit&&met<events.deorbit
     mission.seek(met)
     site.resetFeeds()
@@ -270,10 +265,9 @@ const orbitHud=createOrbitHud({
     feedFrame=0
     prevPhase=mission.phase
     $('#toast').classList.remove('on')
-    const solar=met===2870||met===6205
-    if(dispenser||met===daylightRelease||met===events.deploy-9||met===events.deployed-11)cameraPreset('payload')
-    else if(!keepGlobe||solar||met===32000)cameraPreset('overview')
-    if(met===32000)elevation=.69
+    const solar=shot==='sun'
+    if(shot==='payload')cameraPreset('payload')
+    else if(!keepGlobe||solar)cameraPreset('overview')
     // Frame the solar limb on the dedicated sunrise and sunset cuts.
     if(solar){
       const sun=earthFrame()
@@ -289,6 +283,44 @@ const orbitPanel=$('#orbitHud')
 let panelBottom=0,flightInset=0,flightScale=1
 new ResizeObserver(()=>{panelBottom=orbitPanel.getBoundingClientRect().bottom}).observe(orbitPanel)
 let switchedPad=true
+function stopTransfer(){
+  if(transfer&&ui.welcome.open)range.preview()
+  transfer=undefined
+}
+// Interior cameras and orbital views do not share a safe 3D route. Render
+// one outgoing frame for a dissolve without retaining the WebGL back buffer.
+function dissolve(){
+  if(reducedMotion.matches)return
+  const layer=document.createElement('canvas')
+  layer.width=canvas.width;layer.height=canvas.height
+  const ctx=layer.getContext('2d')
+  if(!ctx)return
+  finish.render(sky.renderNight(),0,false)
+  ctx.drawImage(canvas,0,0)
+  if(globeEye)ctx.drawImage(globe.canvas,0,0,layer.width,layer.height)
+  layer.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none'
+  layer.setAttribute('aria-hidden','true')
+  canvas.after(layer)
+  const fade=layer.animate([{opacity:1},{opacity:0}],{duration:530,easing:'ease-in-out'})
+  fade.onfinish=fade.oncancel=()=>layer.remove()
+}
+function switchPad(spec:Vehicle){
+  if(spec===vehicle)return
+  const previous=site,preview=ui.welcome.open
+  const atPad=(m:typeof mission)=>m.mode==='idle'||m.mode==='count'
+  const fly=view==='overview'&&!reducedMotion.matches&&atPad(mission)&&
+    (preview||range.neighbor&&atPad(range.neighbor.mission))
+  if(!fly){
+    dissolve()
+    selectVehicle(spec)
+    return
+  }
+  const distance=transfer?.distance??radius
+  transfer=undefined
+  if(preview)range.enter()
+  selectVehicle(spec)
+  transfer=padTransfer(camera,previous.root.position,distance,preview)
+}
 function selectVehicle(spec:Vehicle,onFoot=false){
   if(spec!==vehicle){
     site=range.select(spec,onFoot)
@@ -320,9 +352,7 @@ function selectVehicle(spec:Vehicle,onFoot=false){
 }
 selectVehicle(V3)
 for(const button of document.querySelectorAll<HTMLButtonElement>('[data-pad]')){
-  button.onclick=()=>{
-    if(button.dataset.pad!==vehicle.id)selectVehicle(button.dataset.pad==='V4'?V4:V3)
-  }
+  button.onclick=()=>switchPad(button.dataset.pad==='V4'?V4:V3)
 }
 function lightingLabel(){
   const label=lighting==='solar'?t('任务日照','Flight time'):lighting==='night'?t('夜晚','Night'):t('白天','Day')
@@ -344,12 +374,13 @@ function toggleNight(){
 }
 ui.setup.onchange=e=>{
   const input=e.target as HTMLInputElement
-  if(input.name==='vehicle')selectVehicle(input.value==='v4'?V4:V3)
+  if(input.name==='vehicle')switchPad(input.value==='v4'?V4:V3)
   if(input.name==='view')cameraPreset(input.value)
   if(input.name==='light')setLighting(input.value)
 }
 function enterScene(event:Event){
   event.preventDefault()
+  stopTransfer()
   setupObserver.disconnect()
   ui.welcome.close()
   ui.hud.prepend($('header'))
@@ -668,7 +699,7 @@ function flightCamera(){
   const m=mission,t=m.clock,h=m.track.alt
   const lift=m.separated?1:smooth(0,100,m.altitude),high=smooth(200,26000,h)
   const release=smooth(events.stage-8,events.stage+6,t),free=smooth(events.stage+3,events.stage+25,t)
-  const arrival=smooth(81030,81130,t)
+  const arrival=smooth(events.landing-106,events.approach,t)
   // Move toward the flap shoes before contact, stay through the first load
   // cycle, then ease back. The same lens follows the descent to the stand.
   const contact=smooth(events.flip+3,events.catch-.4,t)*(1-smooth(1.8,8,t-events.catch))
@@ -917,12 +948,23 @@ function frame(dt:number){
   time+=dt
   const prevNight=night
   mouse.update(dt)
+  const before=mission.clock
   const arrived=range.advance(dt)
+  if(mission.orbitalFlight&&before<events.deorbit&&mission.clock>=events.deorbit){
+    if(camera.position.y>42000||globeEye)dissolve()
+    notify(t('已绕地球一圈 · 开始离轨返航','One orbit complete · Returning to Starbase'))
+  }
   if(lighting==='solar')nightTarget=sky.padLight(mission.clock)!
   night+=clamp(nightTarget-night,-dt*1.35,dt*1.35)
-  if(view==='globe'&&!mission.orbitalFlight||view==='payload'&&(!mission.orbitalFlight||mission.clock>events.deployed+70))cameraPreset('overview')
+  if(view==='globe'&&(!mission.orbitalFlight||mission.clock>=events.approach)){
+    if(globeEye)dissolve()
+    cameraPreset('overview')
+  }
+  if(view==='payload'&&(!mission.orbitalFlight||mission.clock>events.deployed+70))cameraPreset('overview')
   if(mission.orbitalFlight&&mission.stageTime>20&&['raptor','grid','hotstage'].includes(view))cameraPreset('overview')
   if(mission.phase!==prevPhase){
+    // At 300× even the normal HUD interval can outlast a short burn.
+    uiTime=0
     if(mission.mode==='caught')notify(mission.shipReturn?t('前翼已落座 · 发动机关机','Forward flaps seated · Engine cutoff'):t('助推器已悬吊 · 发动机关机','Booster caught · Engine cutoff'))
     if(mission.canCatch)notify(t('已达到 1,500 米，可以回收推进器','1,500 m reached · Booster recovery available'))
     if(mission.phase==='BOOSTER SECURED')notify(t('助推器已锁定，可以回收星舰','Booster secured · Ship recovery available'))
@@ -939,6 +981,7 @@ function frame(dt:number){
     if(crossing)selectVehicle(crossing,true)
   }
   cameraPose(dt)
+  if(transfer&&!transfer.update(dt,radius))stopTransfer()
   const inBunker=walking&&player.inBunker
   const inside=walking&&player.inside
   const shake=sound.update(dt,time,globeEye?dial.set(0,100000,0):camera.position,mission,inBunker,inside,player.liftSpeed!==0)
@@ -980,7 +1023,7 @@ function frame(dt:number){
   }
   // The main volume pass is pad-local. The other pad retains its billboard
   // steam, as do the control-room cameras and the non-HDR renderer.
-  finish.render(sky.renderNight(),shake,!switchedPad&&!walking&&still&&(!distant||distant.still)&&night===nightTarget,globeEye?undefined:steam)
+  finish.render(sky.renderNight(),shake,!transfer&&!switchedPad&&!walking&&still&&(!distant||distant.still)&&night===nightTarget,globeEye?undefined:steam)
   switchedPad=false
   if(!clean&&time>=uiTime){
     updateHud()

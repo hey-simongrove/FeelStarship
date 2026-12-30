@@ -1,7 +1,7 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { earthPosition, equator, polar } from './earth'
 import { trackAt } from './track'
-import { events } from './orbit'
+import { events, recordedTime, trackWindow } from './missionTime'
 import type { Mission } from './flight'
 import { DEG } from './recovery'
 import { t } from './locale'
@@ -37,14 +37,14 @@ export function createGlobe(hud:HTMLElement){
       ctx.setTransform(ratio,0,0,ratio,0,0)
     }
     ctx.clearRect(0,0,width,height)
-    const s=m.track,now=m.clock
+    const s=m.track,{now,from,to}=trackWindow(m.clock,s.period)
     const label=plane?t('跟随星下点','Follow ground track'):t('轨道俯视','View orbital plane')
     if(toggle.textContent!==label)toggle.textContent=label
     let lat=(s.lat+14)*DEG,lon=(s.lon-26)*DEG
     if(plane){
       // Build the osculating plane from a chord on either side of the
       // spacecraft. Keep it stable through ascent and atmospheric flight.
-      const mid=MathUtils.clamp(now,events.orbit+600,events.deorbit-600)
+      const mid=MathUtils.clamp(now,events.orbit+600,recordedTime(events.deorbit)-600)
       earthPosition(trackAt(mid-600),before,(mid-600-now)*omega)
       earthPosition(trackAt(mid+600),after,(mid+600-now)*omega)
       const normal=after.cross(before).normalize()
@@ -92,8 +92,7 @@ export function createGlobe(hud:HTMLElement){
       ctx.beginPath()
       let started=false
       for(let i=0;i<=180;i++){
-        const t=now+sign*s.period*i/360
-        if(t<0||t>events.catch)break
+        const t=now+((sign<0?from:to)-now)*i/180
         if(!project(t)){started=false;continue}
         if(started)ctx.lineTo(p.x,p.y)
         else ctx.moveTo(p.x,p.y)

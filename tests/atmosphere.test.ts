@@ -4,6 +4,7 @@ import {InstancedMesh,Scene,Texture,Vector3} from 'three'
 import {returnShockTime,soundAt} from '../src/atmosphere'
 import {Soundscape} from '../src/audio'
 import {Mission} from '../src/flight'
+import {recordedTime} from '../src/missionTime'
 import {launchEffects} from '../src/effects'
 import {V3} from '../src/vehicle'
 
@@ -30,7 +31,7 @@ test('moisture appears briefly during the transonic ascent and follows the ship 
 
 test('the incoming shock reaches a pad listener once, with no replay on a seek past it',()=>{
   const p=new Vector3(0,7,260),arrival=returnShockTime(p)
-  assert.ok(arrival>81040&&arrival<81090)
+  assert.ok(recordedTime(arrival)>81040&&recordedTime(arrival)<81090)
   const m=new Mission(V3,true),audio=new Soundscape()
   m.seek(arrival-.1)
   const read=(time:number)=>audio.update(.1,time,p,m,true,false,false)

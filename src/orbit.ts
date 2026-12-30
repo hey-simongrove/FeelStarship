@@ -3,17 +3,9 @@ import type { Mission } from './flight'
 import { CATCH_Z, DEG, entryHeating, FLIP_AT } from './recovery'
 import { surfaceHeight } from './surfaceHeight'
 import { smooth } from './terrain'
-import { trackAt } from './track'
+import { events, flightTrack, recordedTime } from './missionTime'
 
-// SpaceX's approximate Flight 15 event times, seconds after 2026-11-13
-// 22:47:36 UTC. https://www.spacex.com/launches/starship-flight-15/
-// Positions come from the archive. Attitudes and the untracked booster
-// motion are reconstructions constrained by these events.
-export const events={
-  maxQ:58,meco:139,stage:141,boostback:146,cutoff:489,insertion:1570,orbit:1590,
-  deploy:2101,deployed:4660,deorbit:77757,shutdown:77767,entry:79846,
-  transonic:80974,subsonic:81013,landing:81136,flip:81138,catch:81154,
-}
+export { events }
 export function orbitalPhase(t:number){
   const e=events
   if(t<9)return 'LIFTOFF'
@@ -39,11 +31,11 @@ export function shipEngines(t:number,engines:number){
 
 const up=new Vector3(0,1,0),xAxis=new Vector3(1,0,0)
 const axis=new Vector3(),joint=new Quaternion()
-const origin=trackAt(0),ground=surfaceHeight(0)
-const arrival=trackAt(events.catch),landingGround=surfaceHeight(events.catch)
+const origin=flightTrack(0),ground=surfaceHeight(0)
+const arrival=flightTrack(events.catch),landingGround=surfaceHeight(recordedTime(events.catch))
 const lerp=MathUtils.lerp
 export const shipReference=(height:number)=>origin.alt-ground-20-height
-const staging=trackAt(events.stage),exit=trackAt(events.stage+24)
+const staging=flightTrack(events.stage),exit=flightTrack(events.stage+24)
 function direction(s:typeof staging){
   const tilt=Math.acos(s.climb/s.speed)
   return new Quaternion().setFromAxisAngle(up,Math.PI-s.heading).multiply(joint.setFromAxisAngle(xAxis,tilt))
@@ -88,13 +80,13 @@ function booster(m:Mission,reference:number){
 // The ship uses local +Y toward the nose and +Z on the windward shield.
 // The scene's moving east/up/south frame follows the archived subpoint.
 export function sampleFlight(m:Mission,t:number){
-  const e=events,s=m.track=trackAt(t),spec=m.vehicle
+  const e=events,s=m.track=flightTrack(t),spec=m.vehicle
   const h=s.alt,elapsed=t-e.stage
   const heading=s.heading
   const horizontal=Math.sqrt(Math.max(0,s.speed*s.speed-s.climb*s.climb))
   const headingTilt=Math.atan2(horizontal,s.climb)
   const entry=smooth(e.entry-195,e.entry,t)
-  const approach=smooth(e.subsonic,81124,t)
+  const approach=smooth(e.subsonic,e.landing-12,t)
   // Account for Earth rotation when aligning the ascent, insertion and
   // retrograde burns in orbit. Entry attitude follows the air-relative flow.
   const spin=(6378137+h)*7.292115e-5*Math.cos(s.lat*DEG)
@@ -102,10 +94,10 @@ export function sampleFlight(m:Mission,t:number){
   const space=smooth(450,540,t)*(1-entry)
   const retro=smooth(e.deorbit-125,e.deorbit-18,t)-smooth(e.shutdown+16,e.shutdown+150,t)
   const yaw=Math.atan2(east+spin*space,south)*smooth(7,55,t)*(1-approach)+retro*Math.PI
-  const bank=.58*Math.sin((t-e.entry)*.009)*smooth(e.entry,80090,t)*(1-approach)
+  const bank=.58*Math.sin((t-e.entry)*.009)*smooth(e.entry,e.entry+244,t)*(1-approach)
   const roll=.42*Math.sin(t*.00093)*smooth(510,690,t)*(1-smooth(e.deorbit-160,e.deorbit-30,t))+bank
   const inOrbit=Math.atan2(Math.hypot(east+spin,south),s.climb)
-  const glide=lerp(headingTilt-39*DEG,85*DEG,smooth(80880,e.subsonic,t))
+  const glide=lerp(headingTilt-39*DEG,85*DEG,smooth(e.subsonic-133,e.subsonic,t))
   const prograde=lerp(headingTilt*smooth(6,37,t),lerp(inOrbit,Math.PI-inOrbit,retro),space)
   let pitch=lerp(prograde,glide,entry)
   const braking=smooth(e.flip,e.flip+4.25,t),upright=smooth(e.flip+4.25,e.flip+6.25,t)
@@ -126,10 +118,10 @@ export function sampleFlight(m:Mission,t:number){
   // rails. The reference stays inside the ship before and after staging.
   // During the flip the skirt swings about it; the measured height is fixed.
   const offset=smooth(13500,3500,h)
-  const align=smooth(81120,e.landing,t)
+  const align=smooth(e.landing-16,e.landing,t)
   const launchReference=shipReference(spec.boosterHeight)
   const catchReference=arrival.alt-landingGround-m.targetRail+spec.shipPin
-  const reference=lerp(launchReference,catchReference,smooth(81112,81131,t))
+  const reference=lerp(launchReference,catchReference,smooth(e.landing-24,e.landing-5,t))
   const x=(s.lon-origin.lon)*100130*offset
   const z=(origin.lat-s.lat)*110780*offset
   // Stand off by one pivot length while broadside to clear the tower

@@ -84,7 +84,7 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
 > [!TIP]
 > La pantalla de inicio muestra solo el vehículo seleccionado, **V3** por defecto. En el juego, **V3** y **V4 Beta** cuentan con sus propias instalaciones de lanzamiento. Selecciona **V3** o **V4** en la barra inferior para cambiar de plataforma. La cuenta atrás, el vuelo y la recuperación de cada misión avanzan de forma independiente. El reinicio solo afecta a la plataforma seleccionada.
 
-El modo **Orbit** reproduce la [trayectoria pública del vuelo 15](https://stardash.live/archive). Elige **View orbit**, después **Earth view** y **View orbital plane**. A 300×, cada vuelta dura unos 18 segundos. V4 usa la trayectoria de V3 como simulación. Elige **Quick catch** para la recuperación manual.
+El modo **Orbit** reproduce la [trayectoria pública del vuelo 15](https://stardash.live/archive). Elige **View orbit**, después **Earth view** y **View orbital plane**. Tras una vuelta (unos 18 segundos a 300×), la reproducción pasa al regreso. El botón izquierdo avanza a la fase indicada. Elige cualquier fase en **All phases** a la derecha. V4 usa la trayectoria de V3 como simulación. Elige **Quick catch** para la recuperación manual.
 
 ---
 

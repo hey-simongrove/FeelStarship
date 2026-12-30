@@ -1,8 +1,9 @@
 import './orbitHud.css'
 import type { Mission } from './flight'
 import { language, t } from './locale'
-import { events } from './orbit'
-import { daylightRelease, payloadState, satelliteCount } from './payload'
+import { events, recordedTime, trackWindow } from './missionTime'
+import { daylight, flightPhases, nextPhase, type Phase, type Shot } from './flightPhases'
+import { payloadState, satelliteCount } from './payload'
 import { trackAt } from './track'
 import { surfaceHeight } from './surfaceHeight'
 import { Vector3 } from 'three'
@@ -15,24 +16,12 @@ type Actions={
   scrub:(met:number)=>void
   terminal:()=>void
   payload:()=>void
-  seek:(met:number,dispenser?:boolean)=>void
+  seek:(met:number,shot?:Shot)=>void
 }
 type GetMap=()=>CanvasImageSource|undefined
 
-// Leave a few seconds of lead-in on short burns and the landing flip.
-const {orbit,entry,catch:end}=events
+const {orbit,catch:end}=events
 const epoch=Date.UTC(2026,10,13,22,47,36)
-const daylight=3800,deorbit=events.deorbit-5,landing=events.landing-6
-const jumps=[
-  [-30,'发射前 30 秒','Terminal count'],[events.maxQ-5,'最大动压','Max Q'],
-  [events.stage-5,'热分离','Hot staging'],[events.cutoff-5,'二级关机','Engine cutoff'],
-  [events.insertion-5,'入轨点火','Insertion burn'],[orbit,'入轨完成','Orbit insertion complete'],
-  [events.deploy-9,'部署舱开启','Payload door opens'],[2870,'轨道日出','Orbital sunrise'],
-  [daylight,'飞越昼面','Daylight pass'],[daylightRelease,'卫星释放 · 昼面','Daylight deployment'],
-  [events.deployed-11,'最后一颗卫星','Final satellite'],[6205,'轨道日落','Orbital sunset'],
-  [32000,'飞越青藏高原','Tibetan Plateau'],[deorbit,'离轨点火','Deorbit burn'],
-  [entry,'大气再入','Reentry'],[80300,'等离子体','Plasma entry'],[landing,'翻转着陆','Landing flip'],
-] as const
 const rates=[1,10,60,300]
 const icon=(path:string)=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>'
 const orbitIcon=icon('<ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-35 12 12)"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="5" r="1.7" fill="currentColor"/>')
@@ -79,6 +68,7 @@ function groundTrack(canvas:HTMLCanvasElement,getMap:GetMap){
     return p
   }
   function line(start:number,stop:number,now:number,origin:ReturnType<typeof project>){
+    if(stop<=start)return
     let prev=start===now?origin:point(start)
     ctx.beginPath()
     ctx.moveTo(prev.x,prev.y)
@@ -105,16 +95,16 @@ function groundTrack(canvas:HTMLCanvasElement,getMap:GetMap){
   return (met:number,track:Mission['track'])=>{
     const image=getMap()
     if(!image)return false
-    const now=Math.max(0,Math.min(end,met))
+    const {now,from,to}=trackWindow(met,track.period)
     if(image!==source){source=image;paint(image)}
     else if(now===last)return true
     last=now
     ctx.drawImage(base,0,0,w,h)
-    const span=track.period/2,here=project(track)
+    const here=project(track)
     ctx.shadowColor='#051420'
     ctx.shadowBlur=2
-    line(Math.max(0,Math.floor((now-span)/step)*step),now,now,here)
-    line(now,Math.min(end,Math.ceil((now+span)/step)*step),now,here)
+    line(Math.ceil(from/step)*step,now,now,here)
+    line(now,Math.max(now,Math.floor(to/step)*step),now,here)
     ctx.setLineDash([])
     const {x,y}=here
     for(const dx of [-w,0,w]){
@@ -137,7 +127,7 @@ function lightStrip(canvas:HTMLCanvasElement){
   canvas.width=1024;canvas.height=1
   const ctx=canvas.getContext('2d')!,earth=earthFrame(),zero=new Vector3()
   for(let i=0;i<canvas.width;i++){
-    const met=end*i/(canvas.width-1)
+    const met=recordedTime(end*i/(canvas.width-1))
     const exposure=earth.set(trackAt(met),met,zero)
     ctx.fillStyle=exposure>.5?'#edad70':'#38628b'
     ctx.fillRect(i,0,1,1)
@@ -209,15 +199,16 @@ export function createOrbitHud(actions:Actions,getMap:GetMap){
     if(beforeDrag===undefined)return
     const rate=beforeDrag
     beforeDrag=undefined
-    actions.rate(current.clock>=landing?Math.min(1,rate):rate)
+    actions.rate(current.clock>=events.approach?Math.min(1,rate):rate)
   }
   slider.onchange=slider.onblur=slider.onpointercancel=resumeAfterDrag
   const speeds=root.querySelectorAll<HTMLButtonElement>('[data-rate]'),pause=speeds[0]
-  const skip=el('.orb-skip'),skipLabel=el('.orb-skip span'),select=el<HTMLSelectElement>('.orb-jumps select')
+  const skip=el<HTMLButtonElement>('.orb-skip'),skipLabel=el('.orb-skip span'),select=el<HTMLSelectElement>('.orb-jumps select')
   const roomy=matchMedia('(min-width:1000px) and (min-height:715px)')
   const compact=matchMedia('(max-width:670px), (max-height:510px)')
   let expanded:boolean|undefined,showMap:boolean|undefined
-  let lastLanguage='',lastSpeed=-1,seek=daylight
+  let lastLanguage='',lastSpeed=-1,lastCountdown=0
+  let phases:readonly Phase[]=[]
   const resume={V3:1,V4:1}
   let current:Mission,walking=false
   orbital.onclick=()=>actions.profile(true)
@@ -229,17 +220,20 @@ export function createOrbitHud(actions:Actions,getMap:GetMap){
   bay.onclick=actions.payload
   bus.onclick=()=>{
     const next=payloadState(current.clock).next
-    if(next!=null)actions.seek(next-1,true)
+    if(next!=null)actions.seek(next-1,'payload')
   }
   toggle.onclick=()=>{expanded=details.hidden;update(current)}
   mapButton.onclick=()=>{showMap=map.hidden;update(current)}
-  skip.onclick=()=>actions.seek(seek)
+  skip.onclick=()=>{
+    const next=nextPhase(phases,current.clock)
+    if(next)actions.seek(next.at,next.shot)
+  }
   select.onchange=()=>{
-    if(!select.value)return
-    const met=Number(select.value)
+    const phase=phases[select.selectedIndex-1]
+    if(!phase)return
     select.selectedIndex=0
     select.blur()
-    actions.seek(met)
+    actions.seek(phase.at,phase.shot)
   }
   for(const button of speeds)button.onclick=()=>{
     const rate=Number(button.dataset.rate)
@@ -250,7 +244,7 @@ export function createOrbitHud(actions:Actions,getMap:GetMap){
     el('[data-profile=orbit] span').textContent=t('轨道飞行','Orbit')
     el('[data-profile=quick] span').textContent=t('快速回收','Quick catch')
     el('.orb-direct span').textContent=t('直达轨道','View orbit')
-    el('.orb-time span').textContent=t('任务时间','Mission time')
+    el('.orb-time span').textContent=t('航迹时间','Track time')
     slider.setAttribute('aria-label',t('拖动查看任意任务时刻','Scrub mission time'))
     strip.title=t('橙色为阳照，蓝色为地影。拖动查看。','Sunlight in orange, eclipse in blue. Drag to seek.')
     terminal.title=t('从发射前 30 秒开始倒计时','Start the terminal countdown at T−30 s')
@@ -268,12 +262,13 @@ export function createOrbitHud(actions:Actions,getMap:GetMap){
     el('.orb-map span').textContent=t('轨迹图','Ground track')
     map.setAttribute('aria-label',t('星下点轨迹，实线表示已飞航段，虚线表示预计航段','Ground track. Solid for the past, dashed for the predicted track.'))
     el('.orb-rates').setAttribute('aria-label',t('时间倍率','Time scale'))
-    const prompt=t('跳转阶段','Jump to phase')
+    const prompt=t('全部阶段','All phases')
     el('.orb-jumps label span').textContent=prompt
     select.setAttribute('aria-label',prompt)
-    select.replaceChildren(new Option(prompt,''))
+    phases=flightPhases(current)
+    lastCountdown=current.countdown
+    select.replaceChildren(new Option(prompt,''),...phases.map(({at,zh,en})=>new Option(t(zh,en),String(at))))
     select.options[0].disabled=true
-    for(const [met,zh,en] of jumps)select.add(new Option(t(zh,en),String(met)))
     select.selectedIndex=0
     lastLanguage=language
     lastSpeed=-1
@@ -286,7 +281,7 @@ export function createOrbitHud(actions:Actions,getMap:GetMap){
     const idle=m.mode==='idle',count=m.mode==='count'
     root.hidden=!idle&&(!m.orbital||!count&&m.mode!=='flight')
     if(root.hidden)return
-    if(lastLanguage!==language)translate()
+    if(lastLanguage!==language||lastCountdown!==m.countdown)translate()
     setup.hidden=!idle;live.hidden=idle
     const id=m.vehicle.id
     const simulation=id==='V4'?t('V4 · V3 轨迹模拟','V4 · V3 track sim'):t('V3 · 第 15 次试飞','V3 · Flight 15')
@@ -295,8 +290,7 @@ export function createOrbitHud(actions:Actions,getMap:GetMap){
       quick.setAttribute('aria-pressed',String(!m.orbital))
       terminal.hidden=direct.hidden=!m.orbital
       direct.dataset.seek='orbit'
-      delete skip.dataset.seek
-      model.textContent=m.orbital?simulation:t('高度 1,500 米解锁回收','Recovery unlocks at 1,500 m')
+      model.textContent=m.orbital?id+t(' · 一圈返航',' · 1 orbit'):t('高度 1,500 米解锁回收','Recovery unlocks at 1,500 m')
       return
     }
     delete direct.dataset.seek
@@ -319,18 +313,18 @@ export function createOrbitHud(actions:Actions,getMap:GetMap){
     if(!details.hidden){
       strip.hidden=count
       if(!count){
-        const timestamp=new Date(epoch+met*1000).toISOString()
+        const timestamp=new Date(epoch+recordedTime(met)*1000).toISOString()
         utc.textContent=timestamp.slice(5,10)+'  '+timestamp.slice(11,19)+' UTC'
         if(beforeDrag===undefined)slider.valueAsNumber=Math.floor(met)
         slider.setAttribute('aria-valuetext',clockLabel(met,false))
       }
       values[0].textContent=km
-      const heightAGL=p.alt-surfaceHeight(met)
+      const heightAGL=p.alt-surfaceHeight(recordedTime(met))
       clearance.textContent='≈ '+(heightAGL/1000).toFixed(heightAGL<10000?2:1)+' km'
       values[1].textContent=(p.speed/1000).toFixed(3)
       values[2].textContent=(p.inertial/1000).toFixed(3)
       lap.textContent=p.lap>0&&met<events.deorbit
-        ?t('第 '+p.lap+' 圈','Orbit '+p.lap)+' · '+(p.period/60).toFixed(1)+' min'
+        ?t('第 1 / 1 圈','Orbit 1 / 1')+' · '+(p.period/60).toFixed(1)+' min'
         :met<orbit?t('入轨前','Pre-orbit'):t('返回段','Return')
       coordinates.textContent=Math.abs(p.lat).toFixed(2)+'° '+(p.lat<0?'S':'N')+'    '+Math.abs(p.lon).toFixed(2)+'° '+(p.lon<0?'W':'E')
       mapButton.hidden=!getMap()
@@ -346,18 +340,16 @@ export function createOrbitHud(actions:Actions,getMap:GetMap){
       pause.setAttribute('aria-label',pause.title)
       for(const b of speeds)b.setAttribute('aria-pressed',String(Number(b.dataset.rate)===m.rate))
     }
-    for(const b of speeds)b.disabled=count||met>=landing&&Number(b.dataset.rate)>1
-    const next=met+p.period
-    if(met<orbit||met>=landing){
-      seek=daylight;skip.dataset.seek='orbit';skipLabel.textContent=t('直达轨道','View orbit')
-    }else if(met<deorbit&&p.period>0&&next<deorbit){
-      seek=next;skip.dataset.seek='next';skipLabel.textContent=t('下一圈','Next orbit')
-    }else if(met<deorbit){
-      seek=deorbit;skip.dataset.seek='deorbit';skipLabel.textContent=t('离轨点火','Deorbit burn')
-    }else if(met<entry){
-      seek=entry;skip.dataset.seek='entry';skipLabel.textContent=t('大气再入','Reentry')
-    }else{
-      seek=landing;skip.dataset.seek='landing';skipLabel.textContent=t('翻转着陆','Landing flip')
+    for(const b of speeds)b.disabled=count||met>=events.approach&&Number(b.dataset.rate)>1
+    const next=nextPhase(phases,met)
+    const label=next?t(next.zh,next.en):t('捕获中','Catching')
+    const destination=next?String(next.at):''
+    if(skipLabel.textContent!==label||skip.dataset.seek!==destination){
+      skip.disabled=!next
+      skip.dataset.seek=destination
+      skipLabel.textContent=label
+      skip.title=next?t('快进至','Skip to ')+label:label
+      skip.setAttribute('aria-label',skip.title)
     }
   }
   return update
