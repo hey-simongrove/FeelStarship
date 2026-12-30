@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
+    <!-- Earth imagery adapted from NASA Earth Observatory, Blue Marble (July 2004) and Black Marble (2016).
+         Land and lakes from Natural Earth. Ship 42 positions from the public SpaceX feed recorded by StarDash. -->
     <!-- Bundled dependency: Three.js
 The MIT License
 
@@ -45,7 +47,7 @@ THE SOFTWARE.
     </script>
   </head>
   <body>
-    <canvas id="world" aria-label="Starbase 二号发射场三维场景" data-label="Starbase Pad 2 in 3D"></canvas>
+    <canvas id="world" aria-label="Starbase 星舰发射场三维场景" data-label="Starbase launch sites in 3D"></canvas>
     <div id="splash"><div>STARBASE <b>PAD 2</b></div><i></i><small data-en="Building launch site">正在构建发射场</small></div>
     <dialog id="welcome" aria-labelledby="welcome-title">
       <header>
@@ -56,12 +58,12 @@ THE SOFTWARE.
             <path d="M16 36C2 41-1 35 11 26M34 12C56 3 52 18 19 33" stroke="currentColor" stroke-width="1.7"/>
             <path d="M15 34L34 24L34 28L15 37Z" fill="#55718b"/>
           </svg>
-          <div><strong>STARBASE</strong><span>PAD 2 <em>/</em> STARSHIP <b id="active-vehicle">V3</b></span></div>
+          <div><strong>STARBASE</strong><span><b id="active-tower">OLIT-03</b> <em>/</em> STARSHIP <b id="active-vehicle">V3</b></span></div>
         </div>
         <div class="tools glass">
           <button id="lookMode" hidden></button>
           <button id="language"></button>
-          <button id="day" aria-label="切换昼夜" data-label="Day / night" data-tip="切换昼夜 · N"></button>
+          <button id="day" aria-label="切换发射场光照" data-label="Pad lighting" data-tip="发射场光照 · N"></button>
           <button id="audio" aria-label="切换声音" data-label="Audio" data-tip="声音 · M" aria-pressed="true"></button>
           <button id="screen" aria-label="全屏" data-label="Fullscreen" data-tip="全屏"></button>
           <button id="help" aria-label="操作指南" data-label="Controls" data-tip="操作指南 · H"></button>
@@ -115,10 +117,11 @@ THE SOFTWARE.
           <div class="options" id="views"></div>
         </fieldset>
         <fieldset>
-          <legend data-en="Time of day">昼夜</legend>
+          <legend data-en="Pad lighting">发射场光照</legend>
           <div class="options" id="lighting">
             <label data-en="Night"><input type="radio" name="light" value="night" checked>夜晚</label>
             <label data-en="Day"><input type="radio" name="light" value="day">白天</label>
+            <label data-en="Flight time"><input type="radio" name="light" value="solar">任务日照</label>
           </div>
         </fieldset>
         <div class="entry">
@@ -137,6 +140,11 @@ THE SOFTWARE.
       <div id="readout" hidden><span id="alt"></span><span id="vel"></span><span id="power"></span><span id="guidance" hidden></span></div>
       <footer>
         <div class="status"><div><i></i><b id="phase"></b></div><time id="timer">T−00:05.0</time></div>
+        <div class="pads glass" role="group" aria-label="切换发射场" data-label="Switch launch pad">
+          <span data-en="PAD">发射场</span>
+          <button data-pad="V3" aria-label="V3 发射场" data-label="V3 launch pad" aria-pressed="true">V3</button>
+          <button data-pad="V4" aria-label="V4 发射场" data-label="V4 launch pad" aria-pressed="false">V4</button>
+        </div>
         <nav class="glass" aria-label="视角" data-label="Views">
           <button data-view="overview" data-en="Overview">全景</button>
           <button data-view="ground" data-en="Ground">地面</button>
@@ -146,6 +154,9 @@ THE SOFTWARE.
           <div class="divider"></div>
           <button id="more" aria-expanded="false" aria-label="更多机位" data-label="More cameras" data-en="Cameras">机位</button>
           <section class="panel" id="angles" hidden>
+            <button data-view="payload" data-en="Payload bay" hidden>卫星部署舱 <small>PAYLOAD</small></button>
+            <button data-view="globe" data-en="Earth &amp; orbit" hidden>地球轨道全景 <small>3D</small></button>
+            <button data-view="coast" data-en="Gulf coast">海岸全景 <small>GULF</small></button>
             <button data-view="lift" data-en="Tower lift">塔底电梯 <small>L0</small></button>
             <button data-view="bridge" data-en="Crew bridge">登舰栈桥 <small>L2</small></button>
             <button data-view="engines" data-en="Engine array">发动机阵列 <small>CAM 01</small></button>
@@ -168,20 +179,23 @@ THE SOFTWARE.
       <div id="touch" hidden><div id="stick"><span></span></div><button id="use">E</button><button id="jump">↑</button><button id="descend">↓</button></div>
     </main>
     <dialog id="guide">
-      <div class="dialog-head"><div><small>STARBASE &nbsp;/&nbsp; PAD 2</small><h2 data-en="Controls">操作指南</h2></div><button class="close" aria-label="关闭" data-label="Close"></button></div>
-      <p data-en="Drag to orbit, right-drag to change height, and scroll or pinch to zoom. Open Cameras for close-ups. Walking views lock the mouse. Press Esc to switch to dragging and V to lock again. If locking is unavailable, drag a short distance and hold to keep turning.">全景可拖动旋转，按住右键拖动可调整高度。通过「机位」近看喷管、热分离环和机械臂，滚轮或双指可缩放。步行时锁定鼠标，移动即可转头。按 Esc 切换为按住拖动，按 V 重新锁定。如果无法锁定，短拖后按住可持续转头，松手停止。</p>
+      <div class="dialog-head"><div><small>STARBASE &nbsp;/&nbsp; V3 + V4</small><h2 data-en="Controls">操作指南</h2></div><button class="close" aria-label="关闭" data-label="Close"></button></div>
+      <p data-en="Select V3 or V4 in the bottom bar to switch launch pads. Launch and recovery controls apply to the selected pad.">点击底栏的 V3 或 V4 切换发射场。发射和回收操作只对当前发射场生效。</p>
+      <p data-en="Drag to orbit, right-drag to change height, and scroll or pinch to zoom. Open Cameras for close-ups. The first walking view tries to lock the mouse. Press Esc to release it or V to lock it. With the mouse free, drag to look. Hold a short drag to keep turning and release to stop.">全景可拖动旋转，按住右键拖动可调整高度。通过「机位」近看喷管、热分离环和机械臂，滚轮或双指可缩放。首次进入步行视角时会尝试锁定鼠标，移动即可转头。按 Esc 释放鼠标，按 V 锁定。未锁定时可拖动转头，短拖后按住可持续转动，松手停止。</p>
       <div class="keymap">
         <span data-en=" Move"><kbd>W A S D</kbd> 移动</span><span data-en=" Sprint"><kbd>Shift</kbd> 奔跑</span>
         <span data-en=" Jump / climb up"><kbd>Space</kbd> 跳跃 / 爬梯上行</span><span data-en=" Climb down"><kbd>Q</kbd> 爬梯下行</span>
         <span data-en=" Interact"><kbd>E</kbd> 按钮 / 舱门 / 电梯</span><span data-en=" Headlamp"><kbd>F</kbd> 头灯</span>
-        <span data-en=" Day / night"><kbd>N</kbd> 昼夜切换</span><span data-en=" Toggle HUD"><kbd>C</kbd> 隐藏 / 显示界面</span>
+        <span data-en=" Pad lighting"><kbd>N</kbd> 发射场光照</span><span data-en=" Toggle HUD"><kbd>C</kbd> 隐藏 / 显示界面</span>
         <span data-en=" Water deluge"><kbd>1</kbd> 水冷导流</span><span data-en=" Launch sequence"><kbd>2</kbd> 点火倒计时</span>
         <span data-en=" Cycle feeds"><kbd>3</kbd> 切换监控</span><span data-en=" Recover booster"><kbd>4</kbd> 回收助推器</span>
         <span data-en=" Ship reentry"><kbd>B</kbd> 星舰主体回收</span><span data-en=" Lower / restack"><kbd>5</kbd> 下放 / 复装</span>
-        <span data-en=" Toggle mouse look"><kbd>V</kbd> 切换视角模式</span><span data-en=" Return to drag"><kbd>Esc</kbd> 恢复拖动视角</span>
+        <span data-en=" Toggle mouse lock"><kbd>V</kbd> 切换鼠标锁定</span><span data-en=" Return to drag"><kbd>Esc</kbd> 恢复拖动视角</span>
         <span data-en=" Reset mission"><kbd>R</kbd> 重置任务</span><span data-en=" Toggle audio"><kbd>M</kbd> 声音开关</span>
       </div>
-      <p data-en="Choose Tower lift under Cameras. Ride to L2, cross the bridge and press E at the hatch. The bridge retracts before launch. At 1,500 m choose 4 for the booster or B for the ship. After each catch wait for stabilization, then press 5 to lower. Press B after securing the booster to restack, or from standby for a solo return.">从「机位」前往塔底电梯。乘梯到 L2，沿栈桥走至舱门，按 E 开门。发射时栈桥会收回，升至 1,500 米后，按 4 回收助推器或按 B 回收星舰。捕获稳定后按 5 下放。助推器就位后按 B 回收星舰可复装，也可在待机时按 B 直接体验空台回收。</p>
+      <p data-en="Orbit follows Ship 42 on Flight 15. Choose Flight time for sunlight at Starbase, then T−30 s for the final countdown. View orbit opens the first daylight pass. Choose Next sat to watch a deployment or use Jump to phase. Drag the mission clock to seek. Orange shows sunlight and blue shows eclipse.">轨道飞行采用第 15 飞星舰 42 号的公开航迹。选择「任务日照」后点 T−30 s，可从发射前 30 秒开始。点击「直达轨道」进入首圈昼面，点「下一颗」跟拍卫星出舱。可用「跳转阶段」或拖动时间轴选时刻，橙色是阳照段，蓝色是地影段。</p>
+      <p data-en="Earth view shows a locator at orbital altitude. Select View orbital plane to see a full revolution. WGS84 height refers to the ellipsoid. Clearance uses average terrain or sea level. Positions between fixes, attitude, weather, thrust and individual satellite releases are simulated. V4 uses the V3 track.">点击「地球全景」查看星舰位置，「轨道俯视」可观察整圈轨迹。高度以 WGS84 椭球面为基准，地表距离由区域地形与海平面估算。采样间运动、姿态、天气、推力和单颗卫星释放均为模拟。V4 使用 V3 航迹。</p>
+      <p data-en="The cabin is an exploration model. Choose Tower lift under Cameras. Ride to L2, cross the bridge and press E at the hatch. The bridge retracts before launch. In Quick catch, at 1,500 m choose 4 for the booster or B for the ship. After each catch wait for stabilization, then press 5 to lower. Press B after securing the booster to restack, or from standby for a solo return.">载人舱为探索模型。可从「机位」前往塔底电梯。乘梯到 L2，沿栈桥走至舱门，按 E 开门。发射时栈桥会收回，快速回收模式下，升至 1,500 米后按 4 回收助推器或按 B 回收星舰。捕获稳定后按 5 下放。助推器就位后按 B 回收星舰可复装，也可在待机时按 B 直接体验空台回收。</p>
       <div class="guide-actions">
         <button id="soloReturn" data-en="Solo ship return" hidden>单独回收星舰</button>
         <button id="restart" data-en="Reset mission" hidden>重置任务</button>

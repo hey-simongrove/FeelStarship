@@ -13,7 +13,8 @@ export function createPlasma(ship:Group,fields:Texture,vehicle:Vehicle=V3){
   const {base,hullRadius}=createHull(vehicle)
   const v4=vehicle.id==='V4'
   const wind={value:new Vector3()},heat={value:0},clock={value:0}
-  const uniforms={wind,heat,clock,fields:{value:fields}}
+  const speed={value:0}
+  const uniforms={wind,heat,clock,speed,fields:{value:fields}}
   const profile:[number,number][]=[[6.3,-10],[5.1,-3]]
   for(let y=0;y<Math.floor(base);y+=2)profile.push([4.5,y])
   for(let i=0;i<=40;i++){
@@ -22,7 +23,7 @@ export function createPlasma(ship:Group,fields:Texture,vehicle:Vehicle=V3){
   }
   const common=`
     uniform vec3 wind;
-    uniform float heat,clock;
+    uniform float heat,clock,speed;
     uniform sampler2D fields;
   `
   const sheath=new InstancedMesh(lathe(profile,80),new ShaderMaterial({
@@ -31,17 +32,27 @@ export function createPlasma(ship:Group,fields:Texture,vehicle:Vehicle=V3){
       varying vec2 surface;
       varying float incidence,rim,layer;
       void main(){
-        layer=float(gl_InstanceID);
-        surface=vec2(uv.x,position.y);
-        incidence=dot(normal,wind);
-        float wake=max(0.,-position.y);
+        // The three body layers have identity instances. Blade instances use
+        // the actual moving hinges and their local leading-edge normals.
+        bool blade=length(instanceMatrix[3].xyz)>1.;
+        layer=blade?3.:float(gl_InstanceID);
+        vec3 hull=(instanceMatrix*vec4(position,1.)).xyz;
+        vec3 n=normalize(mat3(instanceMatrix)*normal);
+        surface=vec2(blade?hull.x*.035:uv.x,hull.y);
+        incidence=dot(n,wind);
+        float wake=max(0.,-hull.y);
         float outer=step(1.5,layer);
         float lee=(1.-smoothstep(-.32,.18,incidence))*(1.-smoothstep(${v4?'22.,68.':'17.,50.'},position.y));
         float roll=texture2D(fields,vec2(uv.x*2.,position.y*.011+clock*.44)).r;
-        vec3 p=position+normal*(.17+.13*heat+layer*(.19+.16*heat)+outer*lee*(.56+1.72*roll));
+        float pressure=max(0.,incidence);
+        float standOff=.1+.11*heat+layer*(.19+.23*speed)+outer*lee*(.56+1.72*roll);
+        // Bow the detached shock ahead of the nose and wrap the windward
+        // shoulder. Keep the faster flow close to the exposed flap edges.
+        vec3 p=hull+n*(blade?.045+.13*pressure:standOff);
+        p+=wind*pressure*(blade?.1:layer*(.24+.42*speed));
         p.xz-=wind.xz*wake*.65;
         vec4 mv=modelViewMatrix*vec4(p,1.);
-        rim=1.-abs(dot(normalize(normalMatrix*normal),normalize(mv.xyz)));
+        rim=1.-abs(dot(normalize(normalMatrix*n),normalize(mv.xyz)));
         gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:common+`
@@ -71,11 +82,19 @@ export function createPlasma(ship:Group,fields:Texture,vehicle:Vehicle=V3){
         // The outer, detached shock is thin on the windward side. Leave
         // cooler patches in the inner layer so tiles and flaps read through.
         energy*=mix(1.,.08+.20*tangent,min(1.,layer))*smoothstep(-9.,4.,y);
-        if(layer>1.5){
+        if(layer>2.5){
+          float leading=pow(max(0.,incidence),2.);
+          energy=(.025+.87*leading+.25*tangent)*(.44+.61*streak);
+          gas=mix(vec3(2.4,.13,.021),vec3(7.6,2.1,.48),leading);
+        }else if(layer>1.5){
           // Detached tongues of gas stream past the leeward flap edges.
           float stream=smoothstep(-.16,.51,eddy)*smoothstep(-9.,6.,y)*(1.-smoothstep(${v4?'43.,67.':'28.,49.'},y));
           energy=stream*(.11+.19*streak)*(1.-front)*(1.-.84*tangent);
           gas=mix(vec3(.89,.021,.57),vec3(1.45,.067,.056),smoothstep(3.,32.,y));
+        }else if(layer>.5){
+          float bow=smoothstep(.13,.7,incidence)*(.21+.79*nose);
+          energy+=bow*(.1+.64*tangent)*(.57+.51*streak);
+          gas=mix(gas,vec3(7.6,2.7,1.13),bow*speed);
         }
         gl_FragColor=vec4(gas,heat*energy);
         #include <tonemapping_fragment>
@@ -92,7 +111,7 @@ export function createPlasma(ship:Group,fields:Texture,vehicle:Vehicle=V3){
     uniforms,transparent:true,blending:AdditiveBlending,depthWrite:false,side:DoubleSide,forceSinglePass:true,
     vertexShader:volume+`
       void main(){
-        shape=vec4(8.,.41,48.+63.*heat,0.);
+        shape=vec4(8.,.41,46.+44.*heat+39.*speed,0.);
         float z=(.5-position.y)*shape.z;
         entrance=vec3(position.xz*(shape.x+shape.y*z),z);
         // Undo the same shear on the camera ray so that the integration
@@ -138,8 +157,8 @@ export function createPlasma(ship:Group,fields:Texture,vehicle:Vehicle=V3){
           float fade=smoothstep(0.,10.,p.z)*(1.-smoothstep(.17,.98,reach))*(1.-smoothstep(.68,1.,age));
           float mixing=(.37*shear+.21*core)*max(.0,.58+noise*1.49);
           float density=mixing*fade*min(ds/radius,.8)*(1.-smoothstep(1.32,1.85,r));
-          vec3 rose=mix(vec3(2.6,.07,.12),vec3(1.61,.052,.86),smoothstep(.01,.23,reach));
-          vec3 gas=mix(rose,vec3(.24,.023,1.02),smoothstep(.12,.56,reach+.06*r));
+          vec3 rose=mix(vec3(3.3,.41,.086),vec3(2.27,.19,.51),smoothstep(.01,.23,reach));
+          vec3 gas=mix(rose,vec3(.39,.095,.89),speed*smoothstep(.12,.56,reach+.06*r));
           light+=gas*density;
           mass+=density;
         }
@@ -150,15 +169,30 @@ export function createPlasma(ship:Group,fields:Texture,vehicle:Vehicle=V3){
       }`,
   }))
   wake.name='Starship · separated plasma wake'
-  wake.geometry.boundingSphere=new Sphere(new Vector3(0,-50,0),112)
+  wake.geometry.boundingSphere=new Sphere(new Vector3(0,-50,0),157)
   sheath.renderOrder=wake.renderOrder=6
   sheath.visible=wake.visible=false
-  ship.add(sheath,wake)
+  // Share the hinge attribute with the visible flaps. No second pose solver
+  // and no per-frame matrix copies when banking or seeking through entry.
+  const blades:InstancedMesh[]=[]
+  for(const blade of ship.children){
+    if(!(blade instanceof InstancedMesh)||!/^(Forward|Aft) flaps/.test(blade.name))continue
+    const edge=new InstancedMesh(blade.geometry,sheath.material,blade.count)
+    edge.instanceMatrix=blade.instanceMatrix
+    edge.name=blade.name+' / shock layer'
+    edge.renderOrder=6
+    edge.boundingSphere=sheath.boundingSphere
+    edge.visible=false
+    blades.push(edge)
+  }
+  ship.add(sheath,wake,...blades)
   const inverse=new Quaternion()
   return (mission:Mission)=>{
     heat.value=mission.heating
     sheath.visible=wake.visible=heat.value>.001
+    for(const blade of blades)blade.visible=sheath.visible
     if(!sheath.visible)return
+    speed.value=Math.min(1,mission.upperVelocity.length()/7600)
     wind.value.copy(mission.upperVelocity).normalize().applyQuaternion(inverse.copy(mission.upperAttitude).invert())
     clock.value=mission.returnTime
   }

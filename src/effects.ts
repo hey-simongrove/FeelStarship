@@ -1,20 +1,25 @@
 import { AdditiveBlending, Color, CylinderGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, PointLight, Scene, ShaderMaterial, Texture, Vector3 } from 'three'
 import type { Mission } from './flight'
+import { V3, type Vehicle } from './vehicle'
 import { createBoosterPlume } from './plume'
 import { purgePort } from './airframe'
+import { soundAt } from './atmosphere'
 import { seeded } from './textures'
-import { sunDirection } from './environment'
+import { lightDirection, spaceLight } from './earth'
+import { events } from './orbit'
+import { bayHeight } from './payload'
 import { BEARING_HEIGHT, DEG } from './recovery'
 import { smooth, terrainHeight } from './terrain'
 import { armPivot, type LampHalo } from './tower'
 
-export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamps:readonly LampHalo[]){
+export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamps:readonly LampHalo[],vehicle:Vehicle=V3){
   const night={value:0}, glow={value:0}
   const updateJets=createBoosterPlume(scene,tex.fields)
   const mat=new Matrix4()
   const fireLight=new PointLight(0xff8a32,0,450,2)
   const armLight=new PointLight(0xffe3bd,0,26,2)
-  scene.add(fireLight,armLight)
+  const workLight=new PointLight(0xe3efff,0,29,2)
+  scene.add(fireLight,armLight,workLight)
 
   const COUNT=1800
   const seeds=seeded(1123)
@@ -23,13 +28,13 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   const props=new InstancedBufferAttribute(new Float32Array(COUNT*4),4).setUsage(DynamicDrawUsage)
   smokeGeo.setAttribute('parameters',props)
   const smoke=new InstancedMesh(smokeGeo,new ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{sprite:{value:tex.smoke},sunDir:{value:sunDirection},night,glow},
+    transparent:true,depthWrite:false,uniforms:{sprite:{value:tex.smoke},sunDir:{value:lightDirection},night,glow},
     vertexShader:`attribute vec4 parameters;varying vec4 data;varying vec2 vUV;
       uniform vec3 sunDir; varying vec2 light;
       void main(){
         float a=parameters.x;
         vec3 p=instanceMatrix[3].xyz;
-        vec4 q=viewMatrix*vec4(p,1.);
+        vec4 q=modelViewMatrix*vec4(p,1.);
         q.xy+=position.xy*instanceMatrix[0][0];
         gl_Position=projectionMatrix*q;
         vUV=mat2(cos(a),-sin(a),sin(a),cos(a))*(uv-.5)+.5;
@@ -84,13 +89,13 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   const groundVents=104,perOutlet=112
   const outward=new Vector3(Math.sin(purgePort.azimuth),0,Math.cos(purgePort.azimuth))
   const opposite=outward.clone();opposite.x*=-1
-  const nozzle=new Vector3(),direction=new Vector3(),oppositeDirection=new Vector3()
+  const collar=new Vector3(),nozzle=new Vector3(),direction=new Vector3(),oppositeDirection=new Vector3()
   function vapour(t:number, mission:Mission,n:number){
     const mode=mission.mode
     const block4=mission.vehicle.id==='V4'
     const outlets=block4?4:2,ventCount=groundVents+outlets*perOutlet
     const firing=mode==='flight'||mode==='count'
-    const returning=mode==='return'||mode==='caught'
+    const returning=mode==='return'||mode==='caught'||mission.orbitalFlight&&mission.shipReturn
     const launchTime=mission.clock+2.5
     const spray=mission.wet>.01||(firing&&launchTime>0&&launchTime<26)||(returning&&mission.body.y<125&&mission.caughtTime<10)
     const sprayEnd=ventCount+(block4?224:196)
@@ -230,6 +235,28 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
       smoke.setMatrixAt(total,mat)
       props.setXYZW(total++,a*6+age*(c-.5)*3,alpha,illumination,dust)
     }
+    // Moist coastal air can briefly condense behind the forward shoulders
+    // and grid fins. Advect individual lobes aft through a thin expanding
+    // shell. This is a humidity-dependent cue, separate from the Max Q time.
+    if(mission.orbitalFlight&&!mission.separated&&mission.track.alt<14000){
+      const mach=mission.track.speed/soundAt(mission.track.alt)
+      const amount=smooth(.89,1.045,mach)*(1-smooth(1.08,1.36,mach))
+      if(amount>0)for(let i=0;i<520;i++){
+        const [a,b,c,d,e]=seed[i]
+        const forward=i<354
+        const phase=(a+mission.clock*(.95+b*.41))%1
+        const arc=c*Math.PI*2
+        const trail=phase*(forward?17:11)
+        const radius=4.84+.59*trail+1.16*(e-.5)
+        collar.set(Math.cos(arc)*radius,(forward?mission.vehicle.shipHeight-14:-13)-trail+d*1.63,Math.sin(arc)*radius)
+          .applyQuaternion(mission.upperAttitude).add(mission.upper)
+        const size=(2.38+phase*7.1)*(1+b*.4)
+        const alpha=amount*(forward?.145:.071)*smooth(0,.16,phase)*(1-smooth(.27,1,phase))
+        smoke.setMatrixAt(total,mat.makeScale(size,size,size).setPosition(collar))
+        props.setXYZW(total++,arc+b+phase*.6,alpha,0,-1)
+        first++
+      }
+    }
     smoke.count=total
     smoke.instanceMatrix.needsUpdate=props.needsUpdate=true
     if(total>first)return {smoke,first,elapsed:launchTime,power:glow.value*padLight,nozzleY:mission.position.y}
@@ -238,7 +265,7 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   // Keep the diffraction patterns on the actual lenses, even in close-ups.
   const lamps=[...towerLamps]
   for(const s of [-1,1]){
-    lamps.push([54,terrainHeight(54,s*94)+5,s*93.6,26,0xe1f3ff])
+    lamps.push([54,terrainHeight(54,s*94,vehicle)+5,s*93.6,26,0xe1f3ff])
     for(const x of [-54,54])lamps.push([x,9.82,s*39,9,0xffecc4])
   }
   for(let i=0;i<44;i++)lamps.push([-260-seeds()*1120,5,(seeds()-.5)*1540,6+seeds()*9,i%2?0xfcb46d:0xcceaff])
@@ -309,7 +336,7 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   function aimBeams(beamY:number){
     for(let i=0;i<4;i++){
       const sign=i%2?1:-1
-      if(i<2){origin.set(54,terrainHeight(54,sign*94)+5,sign*93.6);end.set(-12,53,sign*32)}
+      if(i<2){origin.set(54,terrainHeight(54,sign*94,vehicle)+5,sign*93.6);end.set(-12,53,sign*32)}
       else {origin.set(sign*5.13,beamY-6.15,-9.73);end.set(sign*23,beamY-46,35)}
       mat.identity().lookAt(origin,end,upAxis).multiply(orient)
       mat.scale(scale.set(1,origin.distanceTo(end),1)).setPosition(origin.lerp(end,.5))
@@ -320,24 +347,36 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   scene.add(beams)
   function update(t:number,mission:Mission,n:number){
     const block4=mission.vehicle.id==='V4'
-    const upper=block4&&mission.upperAscent
+    const upper=(block4||mission.orbital)&&mission.upperAscent
     const f=(upper?mission.upperThrust:mission.thrust)/mission.vehicle.thrustMN
+    if(mission.orbitalFlight)t=mission.clock
     const flicker=block4?.72+.16*Math.sin(t*86)+.12*Math.sin(t*111):.85+.115*Math.sin(t*86)+.083*Math.sin(t*111)
     night.value=n
     glow.value=Math.min(1,Math.sqrt(f)*1.35)*flicker
     updateJets(t,mission)
     fireLight.position.set(0,-9,0).applyQuaternion(upper?mission.upperAttitude:mission.orientation).add(upper?mission.upper:mission.body)
     fireLight.distance=block4?520:450
-    fireLight.color.setHex(block4?0xff8c30:0xff8a32)
-    fireLight.intensity=glow.value*(mission.shipReturn?90000:block4?54000:42000)+950*n*(mission.body.y<35?1:0)
+    fireLight.color.setHex(upper&&!mission.shipReturn?0xaac5ff:block4?0xff8c30:0xff8a32)
+    fireLight.intensity=glow.value*(mission.shipReturn?90000:upper?6800:block4?54000:42000)+950*n*(mission.body.y<35?1:0)
+    // During eclipse a short-range inspection lamp lights the exit rollers
+    // and the separating bus. Reuse the inactive exhaust light for this pass.
+    if(mission.orbitalFlight&&t>=events.deploy-10&&t<events.deployed+10){
+      fireLight.position.set(-1.76,bayHeight(vehicle.shipHeight)+1.76,-6.7)
+        .applyQuaternion(mission.upperAttitude).add(mission.upper)
+      fireLight.color.setHex(0xdbe9ff)
+      fireLight.distance=24
+      fireLight.intensity=36*(1-spaceLight.y)
+    }
     // Illuminate the windward ceramic and the underside of the incoming
     // flaps from the front of the carriage, opposite the cool work light.
+    workLight.position.set(6.35,mission.railY+1.75,-7.6)
+    workLight.intensity=126*n
     const angle=mission.spread*.5*DEG
     armLight.position.set(-armPivot(mission.spread)-15.6*Math.sin(angle),mission.railY+1.4,-10.6+15.6*Math.cos(angle))
     armLight.intensity=mission.shipReturn?510*n*smooth(60,15,mission.pinGap)*(1-smooth(0,12,mission.sled)):0
     halos.visible=n>.001||f>0; beams.visible=n>.001
     if(beams.visible)aimBeams(mission.armsY-BEARING_HEIGHT)
-    const size=mission.shipReturn?87:29+58*Math.sqrt(f)
+    const size=mission.shipReturn?87:upper?14+23*Math.sqrt(f):29+58*Math.sqrt(f)
     halos.setMatrixAt(0,mat.makeScale(size,size,size).setPosition(fireLight.position))
     halos.instanceMatrix.needsUpdate=true
     return vapour(t,mission,n)

@@ -14,15 +14,19 @@ function near(actual:number,expected:number,tolerance=1e-6){
 
 test('V4 countdown, engine staging and reset preserve the selected stack',()=>{
   const mission=new Mission(V4)
-  assert.equal(mission.clock,-15)
+  assert.equal(mission.clock,-5)
+  assert.equal(mission.bridge,0)
+  assert.equal(mission.spread,1)
   assert.equal(mission.fuel+V4.dryTonnes,7000)
   assert.equal(mission.upper.y,100)
   assert.equal(mission.railY,156)
   mission.launch()
-  mission.update(8)
-  assert.ok(mission.bridge>0&&mission.bridge<1)
-  assert.equal(mission.water,false)
   mission.update(1)
+  assert.equal(mission.phase,'COUNTDOWN')
+  assert.ok(mission.bridge>0&&mission.bridge<1)
+  assert.ok(mission.spread>1&&mission.spread<32)
+  assert.equal(mission.water,false)
+  mission.update(.5)
   assert.equal(mission.phase,'DELUGE')
   assert.equal(mission.bridge,1)
   assert.equal(mission.water,true)
@@ -31,6 +35,8 @@ test('V4 countdown, engine staging and reset preserve the selected stack',()=>{
   mission.launch()
   for(const [clock,count] of [[-2.5,3],[-2.2,13],[-1.8,33],[-.1,33]]){
     mission.update(clock-mission.clock)
+    assert.equal(mission.spread,32)
+    assert.equal(mission.wet,1)
     assert.equal(mission.engines,count)
     assert.equal(mission.sqd,0)
     assert.equal(mission.clamps,0)
@@ -61,7 +67,7 @@ test('V4 countdown, engine staging and reset preserve the selected stack',()=>{
 test('V4 brakes at 600 m and 260 m, catches at 100 m and restacks at 162 m',()=>{
   const m=new Mission(V4)
   m.launch()
-  m.update(43)
+  m.update(m.countdown+28)
   m.recover()
   assert.deepEqual(m.position.toArray(),[130,1500,40])
   const cutoffs:number[]=[]
@@ -146,8 +152,9 @@ test('V4 cold gas tracks all four outlets, steam travels down both trenches and 
   const x=Math.sin(purgePort.azimuth)*purgePort.radius,z=Math.cos(purgePort.azimuth)*purgePort.radius
   const ports=[new Vector3(x,61,z),new Vector3(-x,93,z),new Vector3(x,112.7,z),new Vector3(0,108,-4.9)]
   m.launch()
-  m.update(3.7)
-  update(3.7,m,0)
+  const ventTime=1,steamTime=m.countdown+5
+  m.update(ventTime)
+  update(ventTime,m,0)
   for(const port of ports){
     let nearest=Infinity
     for(let i=0;i<smoke.count;i++){
@@ -156,8 +163,8 @@ test('V4 cold gas tracks all four outlets, steam travels down both trenches and 
     }
     assert.ok(nearest<.16)
   }
-  m.update(16.3)
-  update(20,m,0)
+  m.update(steamTime-ventTime)
+  update(steamTime,m,0)
   const fire=scene.children.find(obj=>obj instanceof PointLight&&obj.distance===520) as PointLight
   assert.ok(fire.intensity>15000&&fire.intensity<=55000)
   for(const sign of [-1,1]){

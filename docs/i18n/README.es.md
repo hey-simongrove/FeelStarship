@@ -13,7 +13,7 @@
   <a href="https://github.com/hey-simongrove/FeelStarship/stargazers">
     <img src="https://img.shields.io/github/stars/hey-simongrove/FeelStarship?style=for-the-badge&logo=github&color=0F172A&labelColor=1E293B" alt="GitHub Stars" />
   </a>
-  <img src="https://img.shields.io/badge/TAMA%C3%91O-200%2B%20KB%20GZIP-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
+  <img src="https://img.shields.io/badge/TAMA%C3%91O-400%2B%20KB%20GZIP-0EA5E9?style=for-the-badge" alt="400+ KB Gzipped" />
   <img src="https://img.shields.io/badge/STARSHIP-V3%20%C2%B7%20V4%20BETA-6366F1?style=for-the-badge" alt="Starship V3 · V4 Beta" />
   <img src="https://img.shields.io/badge/CREADO%20CON-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Creado con GPT-6.3-Astra Ultra" />
 </p>
@@ -27,7 +27,7 @@
 </p>
 
 <p>
-  <strong>Camina por Starbase Pad 2, enciende los 33 motores Raptor y atrapa ambas etapas con los brazos de Mechazilla — todo dentro de un único archivo HTML sin conexión de apenas 200+ KB (comprimido).</strong>
+  <strong>Camina por Starbase Pad 2, enciende los 33 motores Raptor y atrapa ambas etapas con los brazos de Mechazilla — todo dentro de un único archivo HTML sin conexión de apenas 400+ KB (comprimido).</strong>
 </p>
 
 <a href="https://officialbench.com/game/feelstarship">
@@ -41,8 +41,8 @@
 <table>
   <tr>
     <td align="center" width="25%">
-      <h3><code>200+ KB</code></h3>
-      <sub><b>HTML Único (Gzip)</b><br />~270 KB totales · Cero assets externos</sub>
+      <h3><code>400+ KB</code></h3>
+      <sub><b>HTML Único (Gzip)</b><br />~490 KB totales · Cero assets externos</sub>
     </td>
     <td align="center" width="25%">
       <h3><code>33 Raptors</code></h3>
@@ -63,12 +63,12 @@
 
 ---
 
-## ⚡ Ingeniería Extrema: Todo en Solo 200+ KB
+## ⚡ Ingeniería Extrema: Todo en Solo 400+ KB
 
-Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidable de 124,4 metros, 33 motores Raptor con canales de refrigeración y turbobombas, la torre OLIT-03 con ascensor funcional y 35 tramos de escaleras, el búnker de control con monitores en vivo, la cabina interior explorable de 3 cubiertas, reflectores nocturnos volumétricos, penachos metalox con diamantes de choque, reflejos dinámicos, mapeo tonal cinematográfico AgX y audio sintetizado con retardo a la velocidad del sonido — cabe en **un solo archivo HTML de unos 270 KB comprimido con gzip**.
+Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidable de 124,4 metros, 33 motores Raptor con canales de refrigeración y turbobombas, la torre OLIT-03 con ascensor funcional y 35 tramos de escaleras, el búnker de control con monitores en vivo, la cabina interior explorable de 3 cubiertas, reflectores nocturnos volumétricos, penachos metalox con diamantes de choque, reflejos dinámicos, mapeo tonal cinematográfico AgX y audio sintetizado con retardo a la velocidad del sonido — cabe en **un solo archivo HTML de unos 490 KB comprimido con gzip**.
 
 - **Cero modelos 3D externos (`.glb` / `.obj`)** — cada viga, abrazadera, costura de soldadura y loseta térmica se genera en TypeScript puro.
-- **Cero imágenes o archivos de audio** — materiales PBR, mapas de entorno, iconos y el rugido de los motores se sintetizan en tiempo real.
+- **Mapas y audio integrados** — el HTML contiene los mapas de NASA Earth Observatory y Natural Earth. Los materiales del vehículo y el sonido de los motores se generan en tiempo real.
 - **100% ejecutable sin conexión** — abre `dist/index.html` directamente en cualquier navegador de escritorio con WebGL 2, sin servidor ni internet.
 - **Creado con GPT-6.3-Astra Ultra** — toda la arquitectura procedural en WebGL 2, los shaders personalizados, la física de vuelo a 120 Hz y la síntesis acústica fueron diseñados y creados con **GPT-6.3-Astra Ultra**.
 
@@ -82,7 +82,9 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
 | **Starship V4** | Beta | 150 m de altura (propulsor de 80 m y nave de 70 m), 42 motores Raptor 4 (33 + 9), empuje máximo de 99 MN en la primera etapa, torre de 190 m, captura y reensamblaje de ambas etapas |
 
 > [!TIP]
-> En la versión local, la pantalla de inicio muestra **V3** por defecto. Puedes cambiar a **V4 Beta** antes de entrar en el juego. Solo aparece el vehículo elegido, que permanece en la plataforma hasta que inicies la cuenta atrás.
+> La pantalla de inicio muestra solo el vehículo seleccionado, **V3** por defecto. En el juego, **V3** y **V4 Beta** cuentan con sus propias instalaciones de lanzamiento. Selecciona **V3** o **V4** en la barra inferior para cambiar de plataforma. La cuenta atrás, el vuelo y la recuperación de cada misión avanzan de forma independiente. El reinicio solo afecta a la plataforma seleccionada.
+
+El modo **Orbit** reproduce la [trayectoria pública del vuelo 15](https://stardash.live/archive). Elige **View orbit**, después **Earth view** y **View orbital plane**. A 300×, cada vuelta dura unos 18 segundos. V4 usa la trayectoria de V3 como simulación. Elige **Quick catch** para la recuperación manual.
 
 ---
 
@@ -93,12 +95,12 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="Despegue Nocturno con 33 Motores Raptor" width="100%" />
       <h4>🔥 Ignición de 33 Raptors y Lanzamiento Completo</h4>
-      <p>Pulsa <code>2</code> para iniciar la cuenta atrás. En V3 dura 5 s y el sistema de agua se activa en T−3,5 s. En V4 dura 15 s y el agua comienza a fluir en T−6 s. En ambos modelos, los tres anillos de 33 motores en total se encienden en secuencia desde T−2,5 s.</p>
+      <p>Pulsa <code>2</code> para iniciar la cuenta atrás de 5 s. Tanto en V3 como en V4, el sistema de agua se activa en T−3,5 s. A partir de T−2,5 s se encienden los 33 motores del propulsor, anillo por anillo.</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="Captura Aérea con Mechazilla" width="100%" />
       <h4>🦾 Doble Captura con Mechazilla y Reensamblaje</h4>
-      <p>Atrapa el propulsor Super Heavy (<code>4</code>), bájalo y asegúralo en la plataforma (<code>5</code>), luego trae de vuelta a Starship S2 (<code>B</code>) a través de reentrada por plasma, caída horizontal, maniobra flip y captura aérea para reensamblar — o pulsa <code>B</code> en espera para un retorno directo.</p>
+      <p>En el modo Quick catch, atrapa el propulsor Super Heavy (<code>4</code>), bájalo y asegúralo en la plataforma (<code>5</code>), luego trae de vuelta a Starship S2 (<code>B</code>) a través de reentrada por plasma, caída horizontal, maniobra flip y captura aérea para reensamblar — o pulsa <code>B</code> en espera para un retorno directo.</p>
     </td>
   </tr>
   <tr>
@@ -139,7 +141,7 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
 | Tecla | Acción | Tecla | Acción |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | Sistema de diluvio de agua | <kbd>N</kbd> / <kbd>C</kbd> | Día/Noche · Ocultar/Mostrar HUD |
-| <kbd>2</kbd> | Cuenta atrás (V3 5 s / V4 15 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Caminar y correr (primera persona) |
+| <kbd>2</kbd> | Cuenta atrás (5 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Caminar y correr (primera persona) |
 | <kbd>3</kbd> | Cambiar cámaras de vigilancia | <kbd>Space</kbd> / <kbd>Q</kbd> | Saltar · Subir / bajar escalera interior |
 | <kbd>4</kbd> | Recuperar propulsor Super Heavy | <kbd>E</kbd> | Botones de consola, escotilla y ascensor |
 | <kbd>B</kbd> | Reentrada y captura de Starship | <kbd>V</kbd> / <kbd>Esc</kbd> | Bloquear ratón · Volver a arrastrar |
@@ -159,7 +161,7 @@ npm run dev       # Inicia el servidor local de desarrollo
 ```bash
 npm run check     # Comprobación de tipos TypeScript
 npm test          # Pruebas automatizadas de simulación
-npm run build     # Genera un único archivo dist/index.html (~270 KB gzip)
+npm run build     # Genera un único archivo dist/index.html (~490 KB gzip)
 ```
 
 ---

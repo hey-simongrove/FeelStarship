@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
-import { Mesh, MeshStandardMaterial, PerspectiveCamera, ShaderLib, Texture, Vector3, type WebGLRenderer } from 'three'
-import { launchOverview, overviewAngle, overviewFov } from '../src/launchSite'
-import { createSite } from '../src/site'
-import { V3, V4 } from '../src/vehicle'
+import test, { type TestContext } from 'node:test'
+import { Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, ShaderLib, Texture, Vector3, type WebGLRenderer } from 'three'
+import { launchOverview, overviewFov, padOffsetX, padOffsetZ, padSpacing, padBoundary } from '../src/launchSite'
+import { createRange, createSite } from '../src/site'
+import { V3, V4, type Vehicle } from '../src/vehicle'
 
-test('each launch site contains just its selected stack, held on the pad until launch', t=>{
+function setup(t:TestContext){
   // Use the real site geometry and mission. Only texture painting needs the DOM.
   const noop=()=>{}
   const ctx={save:noop,restore:noop,translate:noop,scale:noop,fillRect:noop,fillText:noop,
@@ -20,8 +20,18 @@ test('each launch site contains just its selected stack, held on the pad until l
   })
   const textures={fields:new Texture(),finish:new Texture(),metal:new Texture(),grate:new Texture(),sand:new Texture(),concrete:new Texture()}
   const feeds=[new Texture(),new Texture()]
-  for(const vehicle of [V3,V4]){
+  function build(vehicle:Vehicle){
     const site=createSite(vehicle,textures,feeds,{value:0})
+    t.after(()=>site.dispose())
+    return site
+  }
+  return {textures,build}
+}
+
+test('each launch site contains just its selected stack, held on the pad until launch',t=>{
+  const {textures,build}=setup(t)
+  for(const vehicle of [V3,V4]){
+    const site=build(vehicle)
     const {root,mission,ship}=site
     const stages:string[]=[]
     root.traverse(obj=>{
@@ -61,23 +71,133 @@ test('each launch site contains just its selected stack, held on the pad until l
     ship.update(3,0,0,false)
     assert.equal(uHeatTrace.value,0)
     assert.equal(uFrost.value,1)
-    site.dispose()
   }
 })
 
-test('both single-vehicle presets keep the stack and tower in frame in portrait and landscape',()=>{
-  for(const vehicle of [V3,V4])for(const aspect of [390/844,.74,1,16/9,2.8]){
-    for(const preview of [true,false])for(const pitch of [.034,-.178]){
-      const {radius,targetY}=launchOverview(vehicle,aspect,preview)
+for(const first of [V3,V4])test(first.id+' preview becomes two complete, independently running pads',t=>{
+  const {build}=setup(t)
+  const scene=new Scene()
+  const range=createRange(scene,build)
+  const selected=range.select(first)
+  assert.equal(range.neighbor,undefined)
+  assert.deepEqual(scene.children,[selected.root])
+  assert.equal(selected.root.position.length(),0)
+  range.enter()
+  const second=first===V3?V4:V3
+  const other=range.neighbor!
+  assert.equal(other.vehicle,second)
+  assert.equal(scene.children.length,2)
+  for(const site of [selected,other]){
+    assert.equal(site.root.parent,scene)
+    for(const child of [site.tower.root,site.bunker.root,site.ship.booster,site.ship.ship]){
+      assert.equal(child.parent,site.root)
+    }
+  }
+  assert.ok(Math.abs(selected.root.position.distanceTo(other.root.position)-padSpacing)<1e-6)
+  selected.mission.launch()
+  selected.player.doorTarget=1
+  selected.feedOffset=2
+  range.advance(1)
+  assert.equal(range.select(second),other)
+  assert.equal(range.neighbor,selected)
+  assert.equal(other.root.position.length(),0)
+  assert.equal(other.mission.phase,'STANDBY')
+  assert.equal(other.player.door,0)
+  assert.equal(other.feedOffset,0)
+  range.advance(first.countdown)
+  selected.update(first.countdown+1,1)
+  other.update(first.countdown+1,1)
+  assert.equal(selected.mission.mode,'flight')
+  assert.ok(selected.ship.booster.position.y>20)
+  assert.equal(other.ship.booster.position.y,20)
+  other.mission.launch()
+  range.advance(1)
+  assert.equal(range.select(first),selected)
+  assert.equal(selected.feedOffset,2)
+  assert.equal(selected.player.door,1)
+  selected.mission.reset()
+  assert.equal(other.mission.mode,'count')
+  assert.ok(Math.abs(other.mission.clock+second.countdown-1)<1e-6)
+  assert.equal(scene.children.length,2)
+})
+
+test('walking between pads preserves position, direction and input in either direction',t=>{
+  const range=createRange(new Scene(),setup(t).build)
+  range.enter()
+  const a=range.select(V3),b=range.neighbor!
+  a.player.feet.set(29,0,padBoundary+.5)
+  a.player.view.y=2.1
+  a.player.keys.add('KeyW')
+  a.player.dragX=.6
+  assert.equal(range.crossing(),V4)
+  range.select(V4,true)
+  assert.equal(range.crossing(),undefined)
+  assert.deepEqual(b.player.feet.toArray(),[29-padOffsetX,0,padBoundary+.5-padOffsetZ])
+  assert.equal(b.player.view.y,2.1)
+  assert.ok(b.player.keys.has('KeyW'))
+  assert.equal(b.player.dragX,.6)
+  b.player.feet.z-=1
+  assert.equal(range.crossing(),V3)
+  range.select(V3,true)
+  assert.equal(range.crossing(),undefined)
+  assert.deepEqual(a.player.feet.toArray(),[29,0,padBoundary-.5])
+})
+
+test('preview frames one stack and the in-game overview separates both towers and rockets',()=>{
+  for(const vehicle of [V3,V4])for(const [aspect,footer] of [[320/640,120/640],[390/844,120/844],[.74,.15],[1,.14],[16/9,.1],[844/390,108/390],[2.8,.11]]){
+    for(const preview of [true,false]){
+      const {angle,radius,targetY,tilt,yaw}=launchOverview(vehicle,aspect,preview,footer)
       const target=new Vector3(0,targetY,-7)
-      const camera=new PerspectiveCamera(overviewFov,aspect,.15,8500)
-      camera.position.setFromSphericalCoords(radius,Math.PI/2-pitch,overviewAngle).add(target)
-      camera.lookAt(target)
-      camera.updateMatrixWorld()
-      for(const [y,z] of [[0,0],[20+vehicle.boosterHeight+vehicle.shipHeight,0],[vehicle===V4?190:146,-18.5]]){
-        const p=new Vector3(0,y,z).project(camera)
-        assert.ok(Math.abs(p.x)<.5&&Math.abs(p.y)<1&&p.z<1,`${vehicle.id} at ${aspect}: ${p.toArray()}`)
+      for(const pitch of preview?[.034,-.178]:[tilt]){
+        const camera=new PerspectiveCamera(overviewFov,aspect,.15,8500)
+        camera.position.setFromSphericalCoords(radius,Math.PI/2-pitch,angle).add(target)
+        camera.lookAt(target)
+        camera.rotateOnWorldAxis(camera.up,yaw)
+        camera.updateMatrixWorld()
+        for(const spec of preview?[vehicle]:[V3,V4]){
+          const side=spec===vehicle?0:spec===V4?1:-1
+          const project=(y:number,z=0)=>new Vector3(side*padOffsetX,y,z+side*padOffsetZ).project(camera)
+          for(const p of [project(0),project(20+spec.boosterHeight+spec.shipHeight),project(spec===V4?190:146,-18.5)]){
+            assert.ok(Math.abs(p.x)<(side?.9:.5)&&Math.abs(p.y)<1&&p.z<1,
+              vehicle.id+' at '+aspect+' sees '+spec.id+' at '+p.toArray())
+          }
+          if(!preview)assert.ok(project(0).y>2*footer-1,'the launch mount must clear the bottom bar')
+          if(side)assert.ok(Math.abs(project(75).x-target.clone().project(camera).x)>.5)
+          const separation=Math.abs(project(75).x-project(75,-18.5).x)
+          const distance=-(new Vector3(side*padOffsetX,75,side*padOffsetZ).applyMatrix4(camera.matrixWorldInverse)).z
+          const rocketWidth=9*camera.projectionMatrix.elements[0]/distance
+          assert.ok(separation>rocketWidth)
+        }
       }
     }
+  }
+})
+
+test('orbital hardware, cabin exploration and automatic control-room cameras stay local to the selected pad',t=>{
+  const {build}=setup(t)
+  for(const vehicle of [V3,V4]){
+    const site=build(vehicle),{mission,ship,player}=site
+    const crew=ship.ship.getObjectByName(ship.ship.name+' / steel and ceramic shield')!
+    const bay=ship.ship.getObjectByName('Orbital cargo configuration')!
+    const cabin=ship.ship.getObjectByName('Annular decks')!.parent!
+    site.update(0,1)
+    assert.ok(bay.visible&&!crew.visible&&!cabin.visible)
+    player.feet.set(0,vehicle.deckY,1)
+    site.update(1,1,true)
+    assert.ok(!bay.visible&&crew.visible&&cabin.visible)
+    mission.seek(3840)
+    site.update(2,0)
+    assert.ok(bay.visible&&!crew.visible&&!cabin.visible)
+    assert.equal(site.feedOffset,vehicle===V3?2:3)
+    site.feedOffset=1
+    mission.seek(81153)
+    assert.equal(site.feedOffset,1)
+    site.resetFeeds()
+    assert.equal(site.feedOffset,vehicle===V3?3:4)
+    mission.reset()
+    assert.equal(site.feedOffset,0)
+    mission.orbital=false
+    site.update(3,1)
+    assert.ok(crew.visible&&!bay.visible)
   }
 })

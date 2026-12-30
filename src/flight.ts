@@ -2,8 +2,11 @@ import { Quaternion, Vector2, Vector3 } from 'three'
 import { STATIC_COMPRESSION, CATCH_Z, boosterTilt, compression, DEG, entryHeating, entrySeconds, FLIP_AT, shipApproach, STAND, travel } from './recovery'
 import { smooth } from './terrain'
 import { V3, type Vehicle } from './vehicle'
+import { events, orbitalPhase, sampleFlight, shipEngines } from './orbit'
+import { trackAt } from './track'
 
 const G=9.80665
+const launchHeight=trackAt(0).alt
 const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x))
 const up=new Vector3(0,1,0)
 const tmp=new Vector3(),torque=new Vector3(),dq=new Quaternion()
@@ -15,7 +18,7 @@ export function ignitionLevels(t:number,levels:Vector3){
 }
 export type FlightMode='idle'|'count'|'flight'|'return'|'caught'|'lowering'|'parked'
 export class Mission {
-  constructor(readonly vehicle:Vehicle=V3){
+  constructor(readonly vehicle:Vehicle=V3,public orbital=false){
     this.clock=-vehicle.countdown
     this.fuel=vehicle.fuelTonnes
     this.upperFuel=vehicle.upperFuelTonnes
@@ -23,6 +26,10 @@ export class Mission {
     this.com=this.initialCom
   }
   mode:FlightMode='idle'
+  track=trackAt(0)
+  rate=1
+  get orbitalFlight(){return this.orbital&&this.mode==='flight'}
+  get followingShip(){return this.shipReturn||this.orbitalFlight&&this.separated}
   clock:number
   returnTime=0
   caughtTime=0
@@ -55,19 +62,25 @@ export class Mission {
   operationTime=0
   private speedIntegral=0
   private accum=0
+  private clockError=0
+  private terminal=false
+  get countdown(){return this.terminal?30:this.vehicle.countdown}
+  get delugeAt(){return this.terminal?-17:this.vehicle.delugeAt}
+  get ignitionAt(){return this.terminal?-3:-2.5}
   private get block4(){return this.vehicle.id==='V4'}
   private get initialCom(){return this.block4?72:60}
   private get interfaceY(){return 20+this.vehicle.boosterHeight}
-  get canCatch(){return this.mode==='flight' && this.altitude>=STAGING_ALTITUDE}
-  get canShip(){return this.mode==='idle'||this.canCatch||this.mode==='parked'&&!this.shipReturn}
+  get canCatch(){return !this.orbital&&this.mode==='flight' && this.altitude>=STAGING_ALTITUDE}
+  get canShip(){return !this.orbital&&this.mode==='idle'||this.canCatch||this.mode==='parked'&&!this.shipReturn}
   get recovering(){return this.mode==='return'||this.mode==='caught'||this.mode==='lowering'||this.mode==='parked'}
-  get body(){return this.shipReturn?this.upper:this.position}
-  get motion(){return this.shipReturn?this.upperVelocity:this.velocity}
-  get orientation(){return this.shipReturn?this.upperAttitude:this.attitude}
+  get body(){return this.followingShip?this.upper:this.position}
+  get motion(){return this.followingShip?this.upperVelocity:this.velocity}
+  get orientation(){return this.followingShip?this.upperAttitude:this.attitude}
   get pin(){return this.shipReturn?this.vehicle.shipPin:this.vehicle.boosterPin}
+  private get highRail(){return this.block4?162:136}
   get targetRail(){
-    if(this.block4)return !this.shipReturn?100:this.boosterParked?162:102
-    return !this.shipReturn?92:this.boosterParked?136:85
+    if(!this.shipReturn)return this.block4?100:92
+    return this.orbital||this.boosterParked?this.highRail:this.block4?102:85
   }
   get pinGap(){return this.body.y+this.pin*(1-2*(this.orientation.x**2+this.orientation.z**2))-this.railY}
   get settle(){return this.shipReturn?10:this.block4?8:15}
@@ -86,19 +99,26 @@ export class Mission {
   }
   get transfer(){return this.shipReturn&&!this.boosterParked}
   get flipTime(){return this.returnTime-FLIP_AT}
-  get heating(){return this.shipReturn&&this.mode==='return'?entryHeating(this.upper.y,this.upperVelocity.length()):0}
+  get heating(){
+    if(this.orbitalFlight)return this.skinHeat
+    return this.shipReturn&&this.mode==='return'?entryHeating(this.upper.y,this.upperVelocity.length()):0
+  }
   get upperAscent(){return this.separated&&this.mode==='flight'}
-  get upperEngines(){return this.shipReturn?this.engines:this.upperAscent&&this.upperFuel>0?this.vehicle.upperEngines:0}
+  get upperEngines(){
+    if(this.orbitalFlight)return shipEngines(this.clock,this.vehicle.upperEngines)
+    return this.shipReturn?this.engines:this.upperAscent&&this.upperFuel>0?this.vehicle.upperEngines:0
+  }
   private get orbitalThrust(){return this.block4?27:15.8}
-  get upperThrust(){return this.shipReturn?this.thrust:this.upperEngines?this.orbitalThrust:0}
+  get upperThrust(){return this.orbitalFlight&&this.upperEngines===1?1.84:this.shipReturn?this.thrust:this.upperEngines?this.orbitalThrust:0}
   get clearance(){
     const base=this.transfer&&this.sled>11?STAND.y:this.shipReturn&&this.boosterParked?this.interfaceY:20
     return this.body.y-base
   }
-  get altitude(){return this.body.y-20}
+  get altitude(){return this.orbitalFlight?this.track.alt-launchHeight:this.body.y-20}
   get elapsed(){return this.clock}
   get active(){return this.mode!=='idle'&&this.mode!=='caught'&&this.mode!=='parked'}
   get phase(){
+    if(this.orbitalFlight)return orbitalPhase(this.clock)
     if(this.mode==='idle')return this.manualWater?'DELUGE ACTIVE':'STANDBY'
     if(this.mode==='parked')return !this.shipReturn?'BOOSTER SECURED':this.transfer?'SHIP SECURED':'RESTACK COMPLETE'
     if(this.mode==='lowering')return this.shipReturn&&!this.transfer?'RESTACKING':'LOWERING'
@@ -110,16 +130,16 @@ export class Mission {
     if(this.mode==='return')return this.engines===3?'FINAL APPROACH':this.engines?'LANDING BURN':'REENTRY'
     if(this.canCatch)return 'CATCH READY'
     if(this.clock>=0)return this.altitude<120?'LIFTOFF':'ASCENT'
-    return this.clock+1e-9>=-2.5?'IGNITION':this.clock+1e-9>=this.vehicle.delugeAt?'DELUGE':'COUNTDOWN'
+    return this.clock+1e-9>=this.ignitionAt?'IGNITION':this.clock+1e-9>=this.delugeAt?'DELUGE':'COUNTDOWN'
   }
   get water(){
-    return this.mode==='idle'?this.manualWater:this.mode==='count'?(this.manualWater||this.clock+1e-9>=this.vehicle.delugeAt):this.mode==='flight'&&this.altitude<95
+    return this.mode==='idle'?this.manualWater:this.mode==='count'?(this.manualWater||this.clock+1e-9>=this.delugeAt):this.mode==='flight'&&!this.separated&&this.altitude<95
   }
-  get bridge(){return smooth(-this.vehicle.countdown,this.vehicle.delugeAt,this.clock)}
+  get bridge(){return smooth(-this.countdown,this.delugeAt,this.clock)}
   get sqd(){return smooth(this.block4?0:-.25,.92,this.clock)}
   private get destination(){return !this.shipReturn?20:this.transfer?STAND.y:this.interfaceY}
   private get drop(){return this.targetRail-STATIC_COMPRESSION-this.pin-this.destination}
-  private get speed(){return this.transfer?1.6:.8}
+  private get speed(){return this.transfer?(this.orbital?1.65:1.6):.8}
   private get alignTime(){return this.transfer?12:4}
   private get released(){return this.operationTime-this.alignTime-this.drop/this.speed-1}
   get clamps(){
@@ -128,13 +148,17 @@ export class Mission {
     return smooth(this.block4?0:-.02,.31,this.clock)
   }
   get spread(){
-    if(!this.recovering)return 1+smooth(this.block4?-9:-4.5,-2.5,this.clock)*31
+    if(this.orbitalFlight&&this.shipReturn)return 32*(1-smooth(events.catch-3.1,events.catch,this.clock))
+    if(!this.recovering)return 1+smooth(this.terminal&&this.block4?-9:-4.5,-2.5,this.clock)*31
     if(this.mode==='return')return 32*(1-smooth(0,this.shipReturn?3.1:4.3,this.closingTime))
     return 32*smooth(2,5.1,this.released)
   }
   get armsY(){
     if(!this.recovering){
       const standby=this.block4?100:80
+      if(this.orbitalFlight&&this.clock>events.entry){
+        return standby+(this.highRail-standby)*smooth(events.entry,events.entry+85,this.clock)
+      }
       return standby+(this.vehicle.idleRail-standby)*(1-smooth(3,22,this.clock))
     }
     if(this.mode==='return')return this.initialRail+(this.targetRail-this.initialRail)*smooth(0,this.shipReturn?15:6,this.returnTime)
@@ -143,13 +167,44 @@ export class Mission {
   get damper(){return compression(this.caughtTime,this.shipReturn)*(1-smooth(1,2,this.released))}
   get railY(){return this.armsY-this.damper}
   get sled(){
+    if(this.orbitalFlight&&this.shipReturn)return CATCH_Z*smooth(81112,81126,this.clock)
     if(!this.recovering)return 0
     if(this.mode==='return')return CATCH_Z*smooth(0,5,this.returnTime)
     return CATCH_Z+((this.transfer?STAND.z:0)-CATCH_Z)*smooth(0,this.alignTime,this.operationTime)
   }
   get pusher(){return smooth(.45,1.45,this.caughtTime)*(1-smooth(0,1,this.released))}
-  launch(){if(this.mode==='idle')this.mode='count'}
-  reset(){Object.assign(this,new Mission(this.vehicle))}
+  launch(countdown=this.vehicle.countdown){
+    if(this.mode!=='idle')return
+    this.terminal=this.orbital&&countdown===30
+    this.clock=-this.countdown
+    this.mode='count'
+  }
+  reset(){Object.assign(this,new Mission(this.vehicle,this.orbital))}
+  seek(met:number){
+    if(!this.orbital||!Number.isFinite(met))return
+    this.reset()
+    const t=clamp(met,0,events.catch)
+    sampleFlight(this,t)
+  }
+  private replay(dt:number){
+    if(this.rate===0)return
+    // Consume only the fast part of a frame at the requested rate. Carry
+    // the remaining wall time across the real-time finale and tower contact.
+    const slow=events.landing-6
+    const fastTime=this.rate>1?Math.max(0,(slow-this.clock)/this.rate):Infinity
+    if(dt>=fastTime){
+      this.clock=Math.max(slow,this.clock)
+      dt-=fastTime
+      this.clockError=0
+      this.rate=1
+    }
+    // Preserve sub-frame time after tens of thousands of seconds of flight.
+    const elapsed=dt*this.rate-this.clockError
+    const t=this.clock+elapsed
+    this.clockError=(t-this.clock)-elapsed
+    sampleFlight(this,Math.min(t,events.catch))
+    if(t>events.catch)this.update(t-events.catch)
+  }
   recover(ship=false){
     if(!(ship?this.canShip:this.canCatch))return
     this.initialRail=this.armsY
@@ -182,6 +237,7 @@ export class Mission {
     this.upperAttitude.copy(this.attitude)
   }
   update(dt:number){
+    if(this.orbitalFlight)return this.replay(dt)
     this.accum+=dt
     const h=1/120
     // Frame boundaries can leave a full step a few ulps short at T+0.
@@ -197,6 +253,12 @@ export class Mission {
         this.thrust=this.vehicle.thrustMN*(3*rings.x+10*rings.y+20*rings.z)/33
         this.consume(h)
         if(t>=0){this.clock=0;this.mode='flight'}
+      }
+      if(this.orbitalFlight){
+        const remaining=this.accum>1e-10?this.accum:0
+        this.accum=0
+        this.replay(remaining)
+        return
       }
       if(this.mode==='flight')this.ascent(h)
       if(this.mode==='return')this.approach(h)
@@ -356,5 +418,6 @@ export class Mission {
 }
 export function clockLabel(t:number,tenths=true){
   const n=Math.floor(Math.abs(t)*10+1e-6)
+  if(n>=36000)return 'T'+(t>=0?'+':'−')+[Math.floor(n/36000),Math.floor(n/600)%60,Math.floor(n/10)%60].map(x=>String(x).padStart(2,'0')).join(':')
   return 'T'+(t>=0?'+':'−')+String(Math.floor(n/600)).padStart(2,'0')+':'+String(Math.floor(n/10)%60).padStart(2,'0')+(tenths?'.'+n%10:'')
 }

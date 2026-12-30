@@ -1,6 +1,7 @@
 import { V3, V4, type Vehicle } from './vehicle'
-import { launchSite } from './launchSite'
+import { launchSite, padBoundary, padOffsetX, padOffsetZ } from './launchSite'
 import { distantAir } from './environment'
+import { lightDirection } from './earth'
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Scene, Texture } from 'three'
 import { noise, seeded } from './textures'
 import { cargo, sheds, yardTexture } from './yard'
@@ -15,67 +16,131 @@ export function smooth(a:number,b:number,v:number){
 function canal(x:number,z:number){
   return z-75-Math.sin(x*.011)*81-Math.sin(x*.024)*28
 }
+// Approximate the barrier beach east of the launch complex in shared metres.
+// Positive values are seaward. Both pads and the walking controller use the
+// same tide line, independent of which local origin the camera is using.
+export function shoreDistance(worldX:number,worldZ:number){
+  return worldX-(360+28*Math.sin(worldZ*.00194)+6*Math.sin(worldZ*.0083)+1.2*Math.sin(worldZ*.027))
+}
+const seaLevel=-1.6
 const sites={V3:launchSite(V3),V4:launchSite(V4)}
+const origins={V3:{x:0,z:0},V4:{x:padOffsetX,z:padOffsetZ}}
+// The connecting road leaves both perimeter loops straight. Compensate
+// for the slope of its centre line so the gravel stays the same width.
+const roadStart=112,roadLength=padOffsetZ-2*roadStart
+function roadDistance(worldX:number,worldZ:number){
+  const t=sat((worldZ-roadStart)/roadLength)
+  const dx=worldX-29-padOffsetX*t*t*(3-2*t)
+  const slope=6*padOffsetX*t*(1-t)/roadLength
+  return Math.abs(dx)/Math.sqrt(1+slope*slope)
+}
 export function terrainHeight(x:number,z:number,vehicle:Vehicle=V3) {
   const {farmX,farmZ,farmWidth,farmDepth}=sites[vehicle.id]
   const edge=vehicle.id==='V4'?90:85
   const r=Math.hypot(x,z)
-  if(r<edge) return 0
-  const bunker=Math.hypot(x,z-vehicle.bunkerZ)
-  if(bunker<11) return vehicle.bunkerY
+  if(r<=edge) return 0
+  // The V3 bunker approach extends across the join. Sample the same hill
+  // and dune field from both pads, even when the scene origin moves.
+  const origin=origins[vehicle.id]
+  const worldX=x+origin.x,worldZ=z+origin.z
+  const shore=shoreDistance(worldX,worldZ)
+  if(shore>=0)return seaLevel
+  const hill=worldZ<padOffsetZ?V3:V4
+  const bunker=Math.hypot(worldX-origins[hill.id].x,worldZ-origins[hill.id].z-hill.bunkerZ)
+  if(bunker<11) return hill.bunkerY
   const farm=smooth(0,33,Math.max(Math.abs(x-farmX)-farmWidth/2-3,Math.abs(z-farmZ)-farmDepth/2-3))
-  const road=smooth(5,19,Math.abs(x-29))
+  if(farm===0)return 0
+  const road=smooth(5,19,roadDistance(worldX,worldZ))
   const sand=smooth(edge,148,r)*farm
   const marsh=smooth(265,346,-x)*(1-smooth(15,72,Math.abs(canal(x,z))))
-  const fbm=(noise(x*.004,z*.004)-.32)*10+(noise(x*.012,z*.012)-.5)*3.3+(noise(x*.034,z*.034)-.5)*1.46
-  const drifts=1-Math.abs(noise(x*.007+3,z*.018)*2-1)
-  const dune=(fbm+drifts*drifts*3.6-1.7)*(.36+smooth(250,640,x)*2.37+smooth(400,890,Math.abs(z))*.4)+.2
+  const fbm=(noise(worldX*.004,worldZ*.004)-.32)*10+(noise(worldX*.012,worldZ*.012)-.5)*3.3+(noise(worldX*.034,worldZ*.034)-.5)*1.46
+  const drifts=1-Math.abs(noise(worldX*.007+3,worldZ*.018)*2-1)
+  const dune=(fbm+drifts*drifts*3.6-1.7)*(.36+smooth(400,890,Math.abs(worldZ-padOffsetZ/2))*.4)+.2
   const approach=(1-smooth(11,104,bunker))
-  return sand*((Math.max(-.43,dune*road)*(1-marsh)-marsh*.58)*(1-approach)+vehicle.bunkerY*approach)
+  const inland=sand*((Math.max(-.43,dune*road)*(1-marsh)-marsh*.58)*(1-approach)+hill.bunkerY*approach)
+  if(shore<=-135)return inland
+  // The low foredune breaks into patches beside a broad wash on the access road.
+  const crest=shore+78+11*Math.sin(worldZ*.017)
+  const ridge=(1-smooth(0,39,Math.abs(crest)))*smooth(6,52,Math.abs(worldZ+85))
+  const beach=seaLevel+1.8*smooth(0,45,-shore)+ridge*(1.1+2.95*drifts*drifts)
+  return inland+(beach-inland)*smooth(-135,-83,shore)
 }
 
-// Nested grid around the apron. Cells shared by both axes include the four trench edges.
+// Keep identical columns along the join. The extra grid lines let each
+// vehicle retain its exact trench cutout without introducing T-junctions.
 function groundGeometry(vehicle:Vehicle){
   const {trenchX,trenchZ}=sites[vehicle.id]
-  // Preserve the planar extent of the trench without tessellating the entire
-  // concrete slab into sub-metre triangles.
-  const half:number[]=[trenchZ,15,trenchX,60,75,80]
+  const half=[sites.V3.trenchZ,sites.V4.trenchZ,15,sites.V3.trenchX,sites.V4.trenchX,60,75,80]
   for(let x=84;x<=4800;x+=x>=1200?120:x>=480?20:x>=180?6:3)half.push(x)
   const axis=[...half.map(x=>-x).reverse(),0,...half]
-  const n=axis.length
-  const positions:number[]=[], indices:number[]=[],uv:number[]=[]
-  for(const [j,z] of axis.entries())for(const [i,x] of axis.entries()){
-    positions.push(x,terrainHeight(x,z,vehicle)-.016,z);uv.push(x/3.8,z/3.8)
+  const origin=origins[vehicle.id],join=padBoundary-origin.z
+  const mid=padOffsetX/2
+  const columns=[...axis.map(x=>x+padOffsetX).filter(x=>x<mid),...axis.filter(x=>x>=mid)]
+  const rows=[...new Set([...axis,join])].sort((a,b)=>a-b)
+  const n=columns.length
+  const positions:number[]=[], indices:number[]=[],uv:number[]=[],shore:number[]=[]
+  let split=0
+  for(const [j,z] of rows.entries())for(const [i,worldX] of columns.entries()){
+    const x=worldX-origin.x
+    shore.push(shoreDistance(worldX,z+origin.z))
+    positions.push(x,terrainHeight(x,z,vehicle)-.016,z);uv.push(worldX/3.8,(z+origin.z)/3.8)
     if(i*j===0 || (x>-trenchX&&x<=trenchX&&z>-trenchZ&&z<=trenchZ))continue
     const k=j*n+i
     indices.push(k-n-1,k-1,k,k-n-1,k,k-n)
+    if(z===join)split=indices.length
   }
   const g=new BufferGeometry()
   g.setAttribute('position', new Float32BufferAttribute(positions,3))
   g.setAttribute('uv',new Float32BufferAttribute(uv,2))
+  g.setAttribute('shore',new Float32BufferAttribute(shore,1))
   g.setIndex(indices)
   g.computeVertexNormals()
-  return g
+  // Indices are already in row order. Pairing trims both draw calls at
+  // the common row, preserving the preview mesh and its smooth normals.
+  const size=indices.length
+  function setPaired(paired:boolean){
+    if(!paired)g.setDrawRange(0,size)
+    else if(vehicle.id==='V3')g.setDrawRange(0,split)
+    else g.setDrawRange(split,size-split)
+  }
+  return {geometry:g,setPaired}
 }
 
 export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:number},vehicle:Vehicle=V3,wet={value:0}){
   const site=sites[vehicle.id]
+  const origin=origins[vehicle.id]
   const {farmX,farmZ,farmWidth,farmDepth}=site
-  const yard=yardTexture(site)
+  const yard=yardTexture(site),tideTime={value:0}
   const m=new MeshStandardMaterial({roughness:.95,normalMap:tex.sand})
   m.normalScale.setScalar(.28)
   m.onBeforeCompile=shader=>{
     shader.uniforms.tFields={value:tex.fields};shader.uniforms.tWear={value:tex.concrete}
     shader.uniforms.night=night
     shader.uniforms.uDeluge=wet
+    shader.uniforms.uTide=tideTime
+    shader.uniforms.uGroundSun={value:lightDirection}
     shader.uniforms.uTrench={value:[site.trenchX,site.trenchZ]}
+    shader.uniforms.uOrigin={value:[origin.x,origin.z]}
     shader.uniforms.tYard={value:yard}
     shader.uniforms.farmArea={value:[farmX,farmZ,farmWidth/2+2,farmDepth/2+1]}
-    shader.vertexShader='varying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vGround=position;')
+    shader.vertexShader=`
+      attribute float shore;
+      varying vec3 vGround;
+      uniform float uTide;
+      uniform vec2 uOrigin;
+    `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vGround=vec3(position.xz,shore);
+      if(shore>0.){
+        float z=position.z+uOrigin.y;
+        float heave=.21*sin(.097*shore+.014*z+uTide*.96)+.085*sin(.157*shore-.024*z+uTide*1.22);
+        transformed.y+=smoothstep(0.,25.,shore)*heave;
+      }
+    `)
     shader.fragmentShader=`varying vec3 vGround;
     uniform sampler2D tFields,tWear,tYard;
-    uniform float night,uDeluge;
-    uniform vec2 uTrench;
+    uniform float night,uDeluge,uTide;
+    uniform vec2 uTrench,uOrigin;
+    const vec2 padOffset=vec2(${padOffsetX}.,${padOffsetZ}.);
     uniform vec4 farmArea;
     ${distantAir}
     // Preserve projected coverage as tyre tracks and lane paint recede.
@@ -84,20 +149,23 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
       return min(1.,2.*width/px)*(1.-smoothstep(max(0.,width-.5*px),width+.5*px,abs(off)));
     }
     `+shader.fragmentShader.replace('#include <color_fragment>',`
-    vec2 q=vGround.xz;
-    vec4 large=texture2D(tFields,q*.00097),middle=texture2D(tFields,q*.0039),small=texture2D(tFields,q*.0193);
-    vec4 grit=texture2D(tFields,q*.124);
-    vec4 grain=texture2D(tFields,q*.368);
+    vec2 q=vGround.xy;
+    vec2 soilXZ=q+uOrigin;
+    vec4 large=texture2D(tFields,soilXZ*.00097),middle=texture2D(tFields,soilXZ*.0039),small=texture2D(tFields,soilXZ*.0193);
+    vec4 grit=texture2D(tFields,soilXZ*.124);
+    vec4 grain=texture2D(tFields,soilXZ*.368);
     vec2 atlas=q.y< -132.?(q+vec2(596.,658.))*2.:q*6.+vec2(512.,384.);
     vec3 yard=texture2D(tYard,atlas/1024.).rgb;
     float r=length(q);
-    float road=abs(q.x-29.);
+    float route=clamp((soilXZ.y-${roadStart}.)/${roadLength}.,0.,1.);
+    float slopeX=6.*padOffset.x*route*(1.-route)/${roadLength}.;
+    float road=abs(soilXZ.x-29.-padOffset.x*route*route*(3.-2.*route))*inversesqrt(1.+slopeX*slopeX);
     float apron=max(max(abs(q.x)-75.,abs(q.y)-60.),(abs(q.x)+abs(q.y)-129.)*.707);
     vec2 farmEdge=abs(q-farmArea.xy)-farmArea.zw;
     float farm=max(farmEdge.x,farmEdge.y);
     float plant=min(apron,farm);
-    vec4 crinkle=texture2D(tFields,q*.041);
-    vec2 wind=q+vec2(5.*middle.g+small.r,11.*middle.b+crinkle.r);
+    vec4 crinkle=texture2D(tFields,soilXZ*.041);
+    vec2 wind=soilXZ+vec2(5.*middle.g+small.r,11.*middle.b+crinkle.r);
     float silt=texture2D(tFields,wind*vec2(.0014,.005)).g;
     float salt=large.g*.41+middle.r*.26+small.r*.21+grit.r*.14+.164*silt;
     float scrub=smoothstep(.565,.628,salt+.083*(grain.r-.5)+.055*(grit.b-.5));
@@ -126,7 +194,7 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     float perimeter=r-109.-7.*sin(q.y*.033);
     float turn=max(0.,1.-abs(perimeter-bypass)/23.);
     float track=abs(min(perimeter,bypass)-5.75*turn*turn);
-    float byway=q.y+110.-q.x*.07+sin(q.x*.012)*10.;
+    float byway=q.y+110.-clamp(q.x,-1000.,1000.)*.07+sin(q.x*.012)*10.;
     float yardEdge=max(abs(q.x+356.)-199.,abs(q.y+210.)-62.);
     float aisle=max(abs(mod(q.x+180.,39.)-19.5),max(abs(q.x+356.)-195.,max(-q.y-269.,byway)));
     float lane=min(min(road,track),min(aisle,abs(byway)));
@@ -135,10 +203,45 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     float edge=lane+.36*grit.g+.61*crinkle.r;
     soil=mix(soil,gravel*.75,1.-smoothstep(4.9,8.7,edge));
     soil=mix(soil,gravel*(.78+.35*grain.b),band(5.25,edge));
-    float traffic=lane+sin(q.x*.035+q.y*.022)*.24+small.r*.21;
+    float traffic=lane+sin(soilXZ.x*.035+soilXZ.y*.022)*.24+small.r*.21;
     soil*=1.-.22*(band(.145,traffic-2.75)+band(.19,traffic-1.35))-.14*band(.14,traffic-4.35);
     float buildings=1.-smoothstep(-2.,5.,yardEdge);
     soil*=(1.-buildings*yard.r*.83)*(1.-buildings*yard.g*mix(.72,.13,night));
+
+    // Wind sorts the dry strand above the darker, reflective swash zone.
+    // Wave phase uses uninterrupted world coordinates on both terrain draws.
+    float shoreM=vGround.z;
+    float beach=smoothstep(-82.,-43.,shoreM+17.*(small.r-.5)+3.*crinkle.b);
+    float wetBeach=smoothstep(-19.,-3.,shoreM+6.*(small.g-.5));
+    float sea=0.,foam=0.;
+    vec2 swell=vec2(0.);
+    if(shoreM> -94.){
+      vec3 strand=vec3(.685,.573,.408)*(.58+.29*grain.b+.29*grit.g+.24*small.r);
+      strand*=1.-wetBeach*.55;
+      soil=mix(soil,strand,beach);
+      float run=shoreM+1.48*sin(.84*uTide+soilXZ.y*.051+3.*middle.r)+1.9*(crinkle.g-.5);
+      float blur=max(.26,.55*fwidth(shoreM));
+      sea=smoothstep(-blur,blur,run);
+      // Breakers travel west towards shore. Fade unresolved crests to their
+      // average brightness to avoid strobing in aerial views.
+      vec2 seaUV=soilXZ+9.*(middle.gb-.5)+26.*(large.rg-.5);
+      vec3 wave=texture2D(tFields,seaUV*vec2(.014,.004)+uTide*vec2(.012,.0007)).rgb;
+      vec2 chop=texture2D(tFields,mat2(.088,.037,-.021,.049)*seaUV+uTide*vec2(.041,-.009)).rg-.5;
+      float phase=.354*shoreM+uTide*.91+3.8*middle.g+1.19*small.b+.82*wave.r;
+      float crest=smoothstep(.57,.98,cos(phase));
+      crest=mix(crest,.20,smoothstep(1.2,5.,blur));
+      float breakers=1.-smoothstep(15.,106.,shoreM+31.*(middle.r-.5));
+      float froth=smoothstep(.24,.69,.51*wave.b+.34*grit.g+.36*crinkle.r);
+      foam=clamp(.88*band(1.45,run-.58)+breakers*(.094+.94*crest),0.,1.)*froth;
+      float offshore=smoothstep(14.,730.,shoreM+170.*(large.r-.5)+33.*(middle.b-.5));
+      vec3 gulf=mix(vec3(.017,.156,.158),vec3(.004,.034,.092),offshore);
+      gulf+=vec3(.121,.079,.027)*(1.-smoothstep(0.,63.,shoreM))*(.49+small.r);
+      gulf*=.62+.52*large.g+.26*wave.g;
+      soil=mix(soil,mix(gulf,vec3(.83,.89,.875),foam),sea);
+      float heave=.0204*cos(.097*shoreM+.014*soilXZ.y+uTide*.96)+.0133*cos(.157*shoreM-.024*soilXZ.y+uTide*1.22);
+      float visibleWave=(1.-smoothstep(2.,7.,blur))*(1.-.82*offshore);
+      swell=.186*chop+.21*(wave.rg-.5)+vec2(.042*sin(phase)-heave,.015*cos(phase))*visibleWave;
+    }
 
     // Sealant sits below the two slightly rounded margins of each slab.
     // Filter the groove in metres so the grid never becomes a screen pattern.
@@ -201,6 +304,8 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
       float concreteRough=.82+.1*grit.b+.05*grain.r-.23*scuff-.11*stain+.055*grid-.13*stripe*paint;
       float sandRough=mix(.96-.17*mud,.18+.095*crinkle.g,water);
+      sandRough=mix(sandRough,.25,wetBeach);
+      sandRough=mix(sandRough,.15+.08*small.r+.51*foam,sea);
       concreteRough=mix(mix(concreteRough,.53,drain),.14+.12*grain.g,puddle);
       roughnessFactor=clamp(mix(concreteRough,sandRough,sandMask),.13,1.);
     `).replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
@@ -211,10 +316,13 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
       float resolved=1.-smoothstep(.025,.074,fwidth(vNormalMapUv.y));
       vec3 soilNormal=normalize(mix(geometricNormal,normal,resolved));
       vec2 scrubSlope=(vec2(small.b,crinkle.b)-.5)*.36+(grit.rb-.5)*.49;
-      float vegetation=scrub*smoothstep(5.6,8.4,lane)*(1.-buildings);
+      float vegetation=scrub*smoothstep(5.6,8.4,lane)*(1.-buildings)*(1.-beach);
       soilNormal+=mat3(viewMatrix)*vec3(scrubSlope.x,0.,scrubSlope.y)*vegetation;
       vec3 flatWater=mat3(viewMatrix)*vec3(.034*(grit.r-.5),1.,.055*(grain.g-.5));
       soilNormal=mix(soilNormal,flatWater,water);
+      // Use the sky environment and the scene's real lights for reflections.
+      vec3 waveNormal=mat3(viewMatrix)*vec3(swell.x,1.,swell.y);
+      soilNormal=mix(soilNormal,waveNormal,sea);
       vec2 lip=-sign(joint)*seam*(1.-smoothstep(vec2(.01),vec2(.04),pixel))*.22;
       vec2 gritSlope=(grain.gb-.5)*.065+(grit.ba-.5)*.033;
       gritSlope+=mix(vec2(1.,.21),vec2(.21,1.),step(.54,panel))*ridges*.26;
@@ -222,12 +330,13 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
       vec3 slabNormal=tbn*vec3(slope,1.);
       normal=normalize(mix(slabNormal,soilNormal,sandMask));
     `).replace('#include <fog_fragment>',`#include <fog_fragment>
-      if(r>2850.){
-        vec3 direction=normalize(vGround-cameraPosition);
+      float horizonDistance=length(soilXZ-.5*padOffset);
+      if(horizonDistance>2850.){
+        vec3 direction=inverseTransformDirection(-vViewPosition,viewMatrix);
         vec3 haze=aerialPerspective(direction,night,horizonRadiance(direction,night),tFields);
         // Keep both HDR colour and coverage continuous across mixed MSAA
         // samples where the far edge of the ground meets the sky.
-        gl_FragColor=mix(gl_FragColor,vec4(haze,0.),smoothstep(2850.,4440.,r));
+        gl_FragColor=mix(gl_FragColor,vec4(haze,0.),smoothstep(2850.,4440.,horizonDistance));
       }
     `).replace('#include <emissivemap_fragment>',`
       float gantryGlow=exp(-.005*dot(q,q));
@@ -236,6 +345,7 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
       float tankGlow=exp(-.001*dot(tanks,tanks));
       totalEmissiveRadiance+=night*diffuseColor.rgb*(vec3(2.65,.9,.15)*gantryGlow+
         vec3(.66,.62,.48)*pools+vec3(.62,.73,.85)*tankGlow);
+      totalEmissiveRadiance+=vec3(.004,.013,.022)*night*sea*(.48+foam*2.);
       if(puddle*night>.001){
         // Intersect the reflected sightline with the six downlights on
         // the underside of the mount, without a second scene render.
@@ -247,7 +357,8 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
       }
     `)
   }
-  const terrain=new Mesh(groundGeometry(vehicle),m)
+  const ground=groundGeometry(vehicle)
+  const terrain=new Mesh(ground.geometry,m)
   terrain.receiveShadow=true
   scene.add(terrain)
   const random=seeded(1524),ob=new Object3D(),col=new Color()
@@ -259,26 +370,36 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
     blades.push(x-dz*.115,0,z+dx*.115,x+dx*spread,.31+random()*.36,z+dz*spread,x+dz*.115,0,z-dx*.115)
   }
   shrub.setAttribute('position',new Float32BufferAttribute(blades,3));shrub.computeVertexNormals()
-  for (const [g,count] of [[rock,2500],[shrub,800]] as const) {
+  const join=padBoundary-origin.z
+  const vegetation:{mesh:InstancedMesh,pairedCount:number}[]=[]
+  for (const [g,count] of [[rock,2500],[shrub,1360]] as const) {
     const ins=new InstancedMesh(g,new MeshStandardMaterial({side:DoubleSide,roughness:1}),count)
-    let i=0
-    while(i<count){
+    let kept=0,end=count
+    while(kept<end){
       const theta=random()*Math.PI*2,r=96+random()**1.5*305
-      const x=r*Math.sin(theta),z=r*Math.cos(theta)
+      // Keep the existing grass draw and scatter its last 560 tufts along
+      // the dune line. The second pad's beach lies beyond its local yard.
+      const coastal=g===shrub&&count-end+kept>=800
+      const z=coastal?random()*1500-750:r*Math.cos(theta)
+      const x=coastal?-shoreDistance(origin.x,z+origin.z)-57-random()*43:r*Math.sin(theta)
       const farmDist=Math.hypot(Math.max(Math.abs(x-farmX)-farmWidth/2-2,0),Math.max(Math.abs(z-farmZ)-farmDepth/2-1,0))
       const perimeter=r-109-7*Math.sin(z*.033)
       const turn=Math.max(0,1-Math.abs(perimeter-farmDist+15)/23)
       const loop=Math.min(perimeter,farmDist-15)-5.75*turn*turn
-      if(farmDist<4||Math.abs(loop)<6||Math.abs(z+110-x*.07+Math.sin(x*.012)*10)<6||
-         Math.abs(x-29)<7||Math.hypot(x,z-vehicle.bunkerZ)<12||x< -265&&Math.abs(canal(x,z))<18||
+      if(shoreDistance(x+origin.x,z+origin.z)>-48||farmDist<4||Math.abs(loop)<6||Math.abs(z+110-x*.07+Math.sin(x*.012)*10)<6||
+         roadDistance(x+origin.x,z+origin.z)<7||Math.hypot(x,z-vehicle.bunkerZ)<12||x< -265&&Math.abs(canal(x,z))<18||
          Math.abs(x+356)<201&&Math.abs(z+210)<63)continue
       const s=(.11+random()**2*.94)*(g===rock?.63:1.24)
       ob.position.set(x,terrainHeight(x,z,vehicle)-.025,z);ob.scale.set(s,s*(g===rock?.23+random()*.32:.9),s*.65)
+      // Pack the preview-only fringe at the end of each instance buffer.
+      const inRange=site.v4?z>join+1:z<join-1
+      const i=inRange?kept++:--end
       ob.rotation.y=theta*35;ob.updateMatrix();ins.setMatrixAt(i,ob.matrix)
-      col.set(g===rock?0x8d745e:0x786241).multiplyScalar(.43+random())
-      ins.setColorAt(i++,col)
+      col.set(g===rock?0x8d745e:coastal?0x93834b:0x786241).multiplyScalar(.43+random())
+      ins.setColorAt(i,col)
     }
     ins.castShadow=ins.receiveShadow=true;scene.add(ins)
+    vegetation.push({mesh:ins,pairedCount:kept})
   }
   // Perimeter yards, cargo containers and security fencing.
   const blocks: [Matrix4,number,number][]=[]
@@ -425,5 +546,12 @@ export function makeTerrain(scene:Scene,tex:Record<string,Texture>,night:{value:
   const details=new InstancedMesh(new CylinderGeometry(1,1,1,14),new MeshStandardMaterial({metalness:.37,roughness:.54}),poles.length)
   poles.forEach(([mx,c],i)=>{details.setMatrixAt(i,mx);details.setColorAt(i,col.setHex(c))})
   details.castShadow=details.receiveShadow=true;scene.add(details)
-  return yard
+  return {
+    setTime(time:number){tideTime.value=time},
+    setPaired(paired:boolean){
+      ground.setPaired(paired)
+      for(const {mesh,pairedCount} of vegetation)mesh.count=paired?pairedCount:mesh.instanceMatrix.count
+    },
+    dispose(){yard.dispose()},
+  }
 }

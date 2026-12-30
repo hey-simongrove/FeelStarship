@@ -21,13 +21,14 @@ export interface Vehicle {
   readonly upperFuelTonnes:number
   readonly dryTonnes:number
 }
+const quickLaunch={countdown:5,delugeAt:-3.5}
 export const V3:Vehicle={
   id:'V3',boosterHeight:72.3,shipHeight:52.1,boosterPin:60.2,shipPin:39.5,upperEngines:6,
   bridgeY:124,roofY:132,deckY:122.5,deckSpacing:4.2,idleRail:130.94,bunkerZ:260,bunkerY:6,
-  countdown:5,delugeAt:-3.5,thrustMN:80.8,fuelTonnes:5250,upperFuelTonnes:1600,dryTonnes:395,
+  ...quickLaunch,thrustMN:80.8,fuelTonnes:5250,upperFuelTonnes:1600,dryTonnes:395,
 }
 export const V4:Vehicle={
   id:'V4',boosterHeight:80,shipHeight:70,boosterPin:67.7,shipPin:56.5,upperEngines:9,
   bridgeY:150,roofY:176,deckY:148.5,deckSpacing:4.5,idleRail:156,bunkerZ:290,bunkerY:8,
-  countdown:15,delugeAt:-6,thrustMN:99,fuelTonnes:6610,upperFuelTonnes:2560,dryTonnes:390,
+  ...quickLaunch,thrustMN:99,fuelTonnes:6610,upperFuelTonnes:2560,dryTonnes:390,
 }

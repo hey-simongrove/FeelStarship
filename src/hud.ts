@@ -1,4 +1,5 @@
 import { bindLanguage, language, phaseName, t } from './locale'
+import { events } from './orbit'
 import { clockLabel, type Mission } from './flight'
 export const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySelector<T>(selector)!
 export const ui={
@@ -16,6 +17,7 @@ const paths:Record<string,string>={
   bunker:'<rect x="2.5" y="4" width="19" height="13.5" rx="2"/><path d="M9 21h6m-3 0v-3.5M6 11h2l2-3 3 6 1.6-3H18"/>',
   cabin:'<path d="M9 17V9c0-3 3-7 3-7s3 4 3 7v8H9Zm0-6-4 5v4l4-3m6-6 4 5v4l-4-3m-4 3v2m2-2v2"/><circle cx="12" cy="9.5" r=".8"/>',
   more:'<rect x="2" y="6" width="13.7" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/>',
+  solar:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2M4 3l-2 2M20 3l2 2"/>',
   day:'<circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2 2m11.6 11.6 2 2M4.2 19.8l2-2M17.8 6.2l2-2"/>',
   moon:'<path d="M20.8 14.4A9.2 9.2 0 0 1 9.6 3.2 9.2 9.2 0 1 0 20.8 14.4Z"/>',
   audio:'<path d="M3 9h4l5-4v14l-5-4H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
@@ -43,7 +45,7 @@ for(const button of document.querySelectorAll<HTMLButtonElement>('nav > [data-vi
   $('#views').append(choice)
 }
 for(const input of document.querySelectorAll<HTMLInputElement>('#lighting input')){
-  input.insertAdjacentHTML('afterend',icon(input.value==='night'?'moon':'day'))
+  input.insertAdjacentHTML('afterend',icon(input.value==='night'?'moon':input.value))
 }
 for(const el of document.querySelectorAll<HTMLElement>('nav > button,.tools button:not(#language),button.close:not(.primary)')){
   el.insertAdjacentHTML('afterbegin',icon(el.dataset.view||(el.id||'close')))
@@ -61,7 +63,18 @@ export function angles(open:boolean){
   ui.angles.hidden=!open
   ui.more.setAttribute('aria-expanded',String(open))
 }
+export function markPad(id:Mission['vehicle']['id']){
+  const tower=id==='V3'?'OLIT-03':'OLIT-04'
+  $('#active-vehicle').textContent=id
+  $('#active-tower').textContent=tower
+  $('#lift-id').textContent=tower+'  /  LIFT'
+  for(const button of document.querySelectorAll<HTMLButtonElement>('[data-pad]')){
+    button.setAttribute('aria-pressed',String(button.dataset.pad===id))
+  }
+}
+let currentView=''
 export function markView(name:string){
+  currentView=name
   angles(false)
   for(const button of document.querySelectorAll<HTMLElement>('[data-view]')){
     const on=button.dataset.view===name
@@ -80,12 +93,16 @@ let last='',lastAction=''
 function primaryButton(m:Mission){
   const action=m.primaryAction
   const seconds=m.mode==='caught'&&!action?Math.ceil(m.settle-m.caughtTime):0
-  const key=(action??m.phase)+seconds+language
+  const globe=m.track.alt>25000
+  const key=(action??m.phase)+seconds+language+m.orbital+(m.orbitalFlight?currentView+globe:'')
   if(key===lastAction)return
   lastAction=key
-  ui.start.disabled=!action
-  ui.start.dataset.action=action??'waiting'
-  if(action){
+  ui.start.disabled=!action&&!m.orbitalFlight
+  ui.start.dataset.action=action??(m.orbitalFlight?'camera':'waiting')
+  if(m.orbitalFlight){
+    ui.start.innerHTML=currentView!=='overview'?icon('overview')+t('跟随星舰','Track ship')
+      :globe?icon('overview')+t('地球全景','Earth view'):icon('more')+t('箭载视角','Onboard')
+  }else if(action){
     const [symbol,zh,en]=commands[action]
     ui.start.innerHTML=icon(symbol)+t(zh,en)
   }else{
@@ -96,13 +113,17 @@ function primaryButton(m:Mission){
 export function telemetry(m:Mission){
   const name=m.phase
   primaryButton(m)
-  if(name+language!==last){
-    last=name+language
+  const payload=m.orbitalFlight&&m.separated&&m.clock<=events.deployed+70
+  const key=m.vehicle.id+name+language+m.orbital+payload
+  if(key!==last){
+    last=key
+    $('[data-view=globe]').hidden=!m.orbitalFlight
+    $('[data-view=payload]').hidden=!payload
     phase.textContent=phaseName(name)
     status.classList.toggle('live',m.active)
     ui.solo.hidden=!m.canShip||m.boosterParked
     ui.restart.hidden=m.mode==='idle'&&!m.manualWater
-    ui.readout.hidden=m.mode==='idle'||m.mode==='count'&&m.clock< -2.5
+    ui.readout.hidden=m.orbitalFlight||m.mode==='idle'||m.mode==='count'&&m.clock< -2.5
   }
   timer.textContent=clockLabel(m.clock)
   if(!ui.readout.hidden){

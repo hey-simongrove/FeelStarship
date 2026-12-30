@@ -4,7 +4,7 @@ import { CanvasTexture, SRGBColorSpace } from 'three'
 import { clockLabel } from './flight'
 
 export type BunkerState = {
-  vehicle:Vehicle; upperEngines:number; ascent:boolean; hover:number
+  vehicle:Vehicle; countdown?:number; upperEngines:number; ascent:boolean; hover:number
   time: number; night: number; t: number; altitude: number; speed: number; fuel: number
   recovery:boolean; ship:boolean; gap:number; pitch:number; flaps:number[]; spread:number
   canShip:boolean; canLower:boolean; locked:boolean

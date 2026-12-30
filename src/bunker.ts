@@ -282,21 +282,22 @@ function interiorFinish(fields:Texture,base:Vector3) {
   })
 }
 
-function makeGlass(fields:Texture,base:Vector3,dome:boolean) {
+function makeGlass(fields:Texture,dome:boolean) {
   return new ShaderMaterial({
     side:DoubleSide,transparent:true,forceSinglePass:true,depthWrite:false,toneMapped:false,
-    uniforms:{fields:{value:fields},base:{value:base},dome:{value:dome},night:{value:0}},
+    uniforms:{fields:{value:fields},dome:{value:dome},night:{value:0}},
     vertexShader:`
-      varying vec3 local,axis;
+      varying vec3 local,axis,eye;
       varying vec2 arc;
       void main(){
         local=position;axis=normal;arc=uv;
+        eye=cameraPosition-modelMatrix[3].xyz-position;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      varying vec3 local,axis;
+      varying vec3 local,axis,eye;
       varying vec2 arc;
-      uniform sampler2D fields; uniform vec3 base;
+      uniform sampler2D fields;
       uniform bool dome;
       uniform float night;
       // Ray intersections with the real ceiling luminaire grid and the
@@ -326,7 +327,7 @@ function makeGlass(fields:Texture,base:Vector3,dome:boolean) {
       }
       void main(){
         vec2 q=vec2(local.x,arc.x);
-        vec3 V=normalize(cameraPosition-local-base);
+        vec3 V=normalize(eye);
         vec4 dust=texture2D(fields,q*.82);
         vec4 streak=texture2D(fields,q*vec2(.52,.063));
         vec3 N=normalize(axis+.0024*(streak.gbr-.5)+.00095*(dust.rgb-.5));
@@ -686,7 +687,7 @@ export function createBunker(_textures:Record<string,Texture>,feeds:Texture[],ve
   exterior.castShadow=exterior.receiveShadow=true
   door.build(leaf,concrete)
   // The dark interior glass is retained as a silhouette when the operator leaves.
-  const canopy=makeGlass(_textures.fields,root.position,dome)
+  const canopy=makeGlass(_textures.fields,dome)
   glass.build(root,canopy)
 
   const displays=createDisplays(dome), operator=operatorKeys()
@@ -844,7 +845,7 @@ export function createBunker(_textures:Record<string,Texture>,feeds:Texture[],ve
     displays.update(s)
     const dt=Math.max(0,Math.min(.15,s.time-last))
     last=s.time
-    const launch=s.pressed===1||s.t> -vehicle.countdown
+    const launch=s.pressed===1||s.t> -(s.countdown??vehicle.countdown)
     open+=((launch?1:0)-open)*(1-Math.exp(-dt*11))
     launchHinge.rotation.x=-open*1.77
     for(let i=0;i<keyX.length;i++){

@@ -5,6 +5,7 @@ import { COUNTDOWN_SECONDS, Mission, clockLabel } from '../src/flight'
 import { Soundscape } from '../src/audio'
 import { makeFlaps } from '../src/flaps'
 import { Parts } from '../src/shipParts'
+import { V3, V4 } from '../src/vehicle'
 
 test('the primary control follows the full mission and waits through automatic phases',()=>{
   const m=new Mission()
@@ -82,8 +83,8 @@ test('water, staggered ignition, release and reset',()=>{
   assert.deepEqual(m,new Mission())
 })
 
-test('launch and restart both lift off after five seconds',()=>{
-  const m=new Mission()
+for(const vehicle of [V3,V4])test(vehicle.id+' launch and restart both lift off after five seconds',()=>{
+  const m=new Mission(vehicle)
   m.launch()
   m.update(4)
   m.reset()

@@ -7,6 +7,7 @@ import {
 import {
   createHull, type Hull, instances, lathe, mount, Parts, PI, polar, pose, TAU, yaw,
 } from './shipParts'
+import { createPayload } from './payload'
 import { steelSkin } from './shipFinish'
 import { V3, type Vehicle } from './vehicle'
 import { makeFlaps } from './flaps'
@@ -305,6 +306,7 @@ function shipDetails(root:Group,detail:Hardware,metal:MeshStandardMaterial,hull:
     }
   })
 
+  const commonCount=detail.indexCount
   // Mullions follow the curvature of the upper ogive. Window frames are
   // separate from the glazing so they can receive shadows from the tower.
   const glass=new Parts()
@@ -414,7 +416,12 @@ function shipDetails(root:Group,detail:Hardware,metal:MeshStandardMaterial,hull:
   const position=fittings.getAttribute('position') as Float32BufferAttribute
   const normals=fittings.getAttribute('normal') as Float32BufferAttribute
   const leafPos=half.getAttribute('position'),leafNormal=half.getAttribute('normal')
-  return (progress:number, inside:boolean)=>{
+  return (progress:number, inside:boolean,cargo:boolean)=>{
+    if(cargo){
+      windows.visible=false
+      fittings.setDrawRange(0,commonCount)
+      return
+    }
     // Guide both halves along the curved wall. Only upload the vertices
     // in the moving assembly, leaving all fixed fittings untouched.
     for(let i=0;i<leafPos.count;i++) {
@@ -439,7 +446,7 @@ function shipDetails(root:Group,detail:Hardware,metal:MeshStandardMaterial,hull:
   }
 }
 
-export function createShip(textures:Record<string,Texture>,vehicle:Vehicle=V3) {
+export function createShip(textures:Record<string,Texture>,vehicle:Vehicle=V3,siteOrigin=new Vector3()) {
   const hull=createHull(vehicle)
   const metal=new MeshStandardMaterial({vertexColors:true,metalness:.73,roughness:.34,side:DoubleSide})
   const booster=new Group(),ship=new Group()
@@ -448,10 +455,12 @@ export function createShip(textures:Record<string,Texture>,vehicle:Vehicle=V3) {
   const night={ value:0 },skinHeat={ value:0 },frost={ value:1 },heatTrace={value:0}
   machinedAlloy(metal,textures.fields,night)
   const stamp=millStamp(vehicle)
-  const skinState={night,skinHeat,frost,heatTrace}
+  const skinState={night,skinHeat,frost,heatTrace,siteOrigin:{value:siteOrigin}}
   const skin=(kind:'booster'|'ship'|'flap')=>steelSkin(kind,textures,vehicle,stamp,skinState)
   const finControl=assembleBooster(booster,skin('booster'),metal,vehicle)
-  mount(ship,new Mesh(hull.shipSkin(),skin('ship')),ship.name+' / steel and ceramic shield')
+  const hullSkin=skin('ship')
+  const crew=mount(ship,new Mesh(hull.shipSkin(),hullSkin),ship.name+' / steel and ceramic shield')
+  const payload=createPayload(ship,hull,hullSkin,metal)
   const flapSkin=skin('flap')
   const fittings=new Hardware()
   const aft=makeFlaps(ship,flapSkin,fittings,false,hull)
@@ -459,19 +468,23 @@ export function createShip(textures:Record<string,Texture>,vehicle:Vehicle=V3) {
   const updateEngines=engines(booster,ship,textures,night,vehicle)
   const hatch=shipDetails(ship,fittings,metal,hull,textures.fields,night)
   const cabin=createCabin(ship,textures,hull)
-  let prevFin=-1,prevHatch=-1,prevInside=false
-  function update(time:number,hatchOpen:number,finDeflect:number,inside:boolean,nightAmount=0,flaps=[0,0,0,0],heat=0,frostAmount=1) {
+  let prevFin=-1,prevHatch=-1,prevInside=false,prevMet=0
+  function update(time:number,hatchOpen:number,finDeflect:number,inside:boolean,nightAmount=0,flaps=[0,0,0,0],heat=0,frostAmount=1,cargo=false,met=0) {
     night.value=nightAmount
     skinHeat.value=heat
+    if(cargo&&met<prevMet)heatTrace.value=0
+    prevMet=met
     heatTrace.value=frostAmount>0?0:Math.max(heatTrace.value,heat)
     frost.value=frostAmount
     if (finDeflect!==prevFin || finDeflect!==0) finControl(time,finDeflect)
     prevFin=finDeflect
     aft(flaps)
     fore(flaps)
-    cabin.update(inside,hatchOpen,time)
-    if(prevHatch!==hatchOpen || prevInside!==inside) {
-      hatch(hatchOpen,inside)
+    cabin.update(inside&&!cargo,cargo?0:hatchOpen,time)
+    payload.update(cargo,met)
+    if(prevHatch!==hatchOpen || prevInside!==inside || crew.visible===cargo) {
+      crew.visible=!cargo
+      hatch(hatchOpen,inside,cargo)
       prevHatch=hatchOpen
       prevInside=inside
     }

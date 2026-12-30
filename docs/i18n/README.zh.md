@@ -13,7 +13,7 @@
   <a href="https://github.com/hey-simongrove/FeelStarship/stargazers">
     <img src="https://img.shields.io/github/stars/hey-simongrove/FeelStarship?style=for-the-badge&logo=github&color=0F172A&labelColor=1E293B" alt="GitHub Stars" />
   </a>
-  <img src="https://img.shields.io/badge/%E6%9E%84%E5%BB%BA%E4%BA%A7%E7%89%A9-%E4%BB%85%20200%2B%20KB%20(GZIP)-0EA5E9?style=for-the-badge" alt="仅 200+ KB Gzip" />
+  <img src="https://img.shields.io/badge/%E6%9E%84%E5%BB%BA%E4%BA%A7%E7%89%A9-%E4%BB%85%20400%2B%20KB%20(GZIP)-0EA5E9?style=for-the-badge" alt="仅 400+ KB Gzip" />
   <img src="https://img.shields.io/badge/%E6%98%9F%E8%88%B0%E5%9E%8B%E5%8F%B7-V3%20%C2%B7%20V4%20BETA-6366F1?style=for-the-badge" alt="星舰 V3 · V4 Beta" />
   <img src="https://img.shields.io/badge/%E5%88%9B%E4%BD%9C%E5%BC%95%E6%93%8E-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="由 GPT-6.3-Astra Ultra 创作" />
 </p>
@@ -27,22 +27,22 @@
 </p>
 
 <p>
-  <strong>漫步星舰基地二号发射台、点燃 33 台猛禽发动机、操控机械臂完成双级「筷子」捕获与复装——全部浓缩在单个仅 200+ KB（压缩后）的离线 HTML 文件中。</strong>
+  <strong>漫步星舰基地二号发射台、点燃 33 台猛禽发动机、操控机械臂完成双级「筷子」捕获与复装——全部浓缩在单个仅 400+ KB（压缩后）的离线 HTML 文件中。</strong>
 </p>
 
 <a href="https://officialbench.com/game/feelstarship">
   <img src="../images/night-overview.jpg" alt="FeelStarship — Starbase 二号发射台夜晚全览" width="100%" />
 </a>
 
-<sub><b>STARBASE PAD 2 · 夜晚待发全览</b> — 100% 实时程序化 WebGL 2 渲染 · 零外部模型、零贴图、零音频素材 · <a href="https://officialbench.com/game/feelstarship"><b>立即登舰体验 →</b></a></sub>
+<sub><b>STARBASE PAD 2 · 夜晚待发全览</b> — 实时 WebGL 2 渲染 · 内嵌地球地图、程序化模型与音效 · <a href="https://officialbench.com/game/feelstarship"><b>立即登舰体验 →</b></a></sub>
 
 <br /><br />
 
 <table>
   <tr>
     <td align="center" width="25%">
-      <h3><code>200+ KB</code></h3>
-      <sub><b>极致单文件产物（Gzip 后）</b><br />仅约 270 KB · 零外部资源</sub>
+      <h3><code>400+ KB</code></h3>
+      <sub><b>极致单文件产物（Gzip 后）</b><br />仅约 490 KB · 零外部资源</sub>
     </td>
     <td align="center" width="25%">
       <h3><code>33 台猛禽</code></h3>
@@ -65,10 +65,10 @@
 
 ## ⚡ 为什么这项技术如此硬核？
 
-你在截图中看到的一切——124.4 米高的不锈钢星舰 V3 组合体、带再生冷却通道与涡轮泵的 33 台猛禽发动机、含可用电梯与 35 段折返楼梯的发射塔、带双路实时监控画面的控制室、可进入探索的三层星舰舱室、体积探照光束、带马赫环的液氧甲烷火焰、动态环境反射、AgX 电影级色调映射以及按声速传播延迟计算的火箭轰鸣——全部由代码实时计算生成，最终构建产物**为单个独立 HTML 文件，gzip 压缩后约 270 KB**。
+你在截图中看到的一切——124.4 米高的不锈钢星舰 V3 组合体、带再生冷却通道与涡轮泵的 33 台猛禽发动机、含可用电梯与 35 段折返楼梯的发射塔、带双路实时监控画面的控制室、可进入探索的三层星舰舱室、体积探照光束、带马赫环的液氧甲烷火焰、动态环境反射、AgX 电影级色调映射以及按声速传播延迟计算的火箭轰鸣——全部由代码实时计算生成，最终构建产物**为单个独立 HTML 文件，gzip 压缩后约 490 KB**。
 
 - **零外部 3D 模型（无 `.glb` / `.obj`）** — 每一根塔架桁架、压紧夹具、304L 不锈钢焊缝与隔热瓦均由 TypeScript 程序化构建。
-- **零外部贴图与音频文件** — PBR 金属质感、昼夜天空反射、界面图标与多声道发动机轰鸣全部实时合成。
+- **内嵌地球地图** — NASA Earth Observatory 的地表、夜光数据和 Natural Earth 的海陆轮廓随游戏打包。金属质感、大气散射和发动机音效实时生成。
 - **完全离线运行** — 直接用支持 WebGL 2 的桌面浏览器打开 `dist/index.html`，无需服务器和网络连接即可畅玩。
 - **由 GPT-6.3-Astra Ultra 倾力创作** — 整个项目的程序化 3D 架构、定制着色器、120 Hz 飞行动力学与声场合成均由 **GPT-6.3-Astra Ultra** 打造，展现前沿 AI 工程创作的极限表现力。
 
@@ -82,7 +82,9 @@
 | **星舰 V4** | Beta | 全箭高 150 米（80 米助推器 + 70 米飞船），共 42 台猛禽 4 发动机（33 + 9），一级峰值推力 99 MN，配备 190 米发射塔，支持双级捕获与复装 |
 
 > [!TIP]
-> 本地版开始页默认选中 **V3**，也可以手动切换到 **V4 Beta**。进入游戏后，发射台上只显示你选中的一台星舰，等待你启动发射倒计时。
+> 开始页只预览当前选择的型号，默认是 **V3**。进入游戏后，**V3** 和 **V4 Beta** 各有一座完整的发射场。点击底栏的 **V3** 或 **V4** 即可切换。两边的倒计时、飞行和回收独立进行，重置只影响当前发射场。
+
+默认的**轨道飞行**回放第 15 飞公开航迹。点**直达轨道**飞越印度尼西亚，接着点**地球全景**和**轨道俯视**。300× 时一圈约 18 秒。选择**任务日照**可以按飞行时刻观察发射场，T−30 s 开启扩展倒计时。点**下一颗**可跟拍卫星出舱，也可拖动时间轴查看地影与日照变化。面板分别显示 WGS84 椭球高和估算的地表距离。V4 沿用 V3 航迹模拟。选**快速回收**可操作助推器回收、星舰单独返航与复装。[数据来源、精度与操作说明](../orbital-flight.zh.md)
 
 ---
 
@@ -93,12 +95,12 @@
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="33 台猛禽发动机夜间点火起飞" width="100%" />
       <h4>🔥 33 台猛禽点火与全流程发射</h4>
-      <p>按 <code>2</code> 开始倒计时。V3 倒数 5 秒，在 T−3.5 秒启动水冷导流。V4 倒数 15 秒，在 T−6 秒启动水冷导流。两款星舰都从 T−2.5 秒开始分三圈依次点燃 33 台一级发动机。</p>
+      <p>按 <code>2</code> 开始 5 秒倒计时。V3 和 V4 都在 T−3.5 秒启动水冷导流，从 T−2.5 秒开始分三圈依次点燃 33 台一级发动机。</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="机械臂筷子空中捕获星舰" width="100%" />
       <h4>🦾 双级「筷子」捕获与发射台复装</h4>
-      <p>升至 1,500 米后按 <code>4</code> 回收超重助推器，按 <code>5</code> 下放锁紧夹具，再按 <code>B</code> 让星舰历经等离子体再入、腹部平坠与神龙摆尾翻转，被机械臂稳稳接住并复装——也可在待机时直接按 <code>B</code> 体验星舰单级返航。</p>
+      <p>在「快速回收」模式下，升至 1,500 米后按 <code>4</code> 回收超重助推器，按 <code>5</code> 下放锁紧夹具，再按 <code>B</code> 让星舰历经等离子体再入、腹部平坠与神龙摆尾翻转，被机械臂稳稳接住并复装——也可在待机时直接按 <code>B</code> 体验星舰单级返航。</p>
     </td>
   </tr>
   <tr>
@@ -139,7 +141,7 @@
 | 按键 | 功能 | 按键 | 功能 |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | 启闭水冷导流系统 | <kbd>N</kbd> / <kbd>C</kbd> | 昼夜切换 · 隐藏 / 显示界面 |
-| <kbd>2</kbd> | 发射倒计时（V3 5 秒 / V4 15 秒） | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 第一人称步行与奔跑 |
+| <kbd>2</kbd> | 发射倒计时（5 秒） | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 第一人称步行与奔跑 |
 | <kbd>3</kbd> | 切换双路监控机位 | <kbd>Space</kbd> / <kbd>Q</kbd> | 跳跃 · 舱内爬梯上行 / 下行 |
 | <kbd>4</kbd> | 回收超重助推器 | <kbd>E</kbd> | 操作控制台按键 / 开关气闸门 / 乘梯 |
 | <kbd>B</kbd> | 星舰主体再入与捕获 | <kbd>V</kbd> / <kbd>Esc</kbd> | 锁定鼠标第一人称 · 恢复拖动视角 |
@@ -183,7 +185,7 @@ npm run dev       # 启动本地开发服务
 ```bash
 npm run check     # TypeScript 类型检查
 npm test          # 飞行、捕获、交互与渲染测试
-npm run build     # 生成仅约 270 KB（gzip 后）的单文件 dist/index.html
+npm run build     # 生成仅约 490 KB（gzip 后）的单文件 dist/index.html
 ```
 
 ---

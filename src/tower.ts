@@ -183,6 +183,8 @@ class Kit {
         const position=new Vector3(),near=round.index!.count,far=distant.index!.count
         const profile=(camera:Camera)=>{
           const p=camera.getWorldPosition(position)
+          p.x-=mesh.matrixWorld.elements[12]
+          p.z-=mesh.matrixWorld.elements[14]
           const site=Math.hypot(Math.max(0,Math.abs(p.x)-14),Math.max(0,-p.y,p.y-roofY-5),Math.max(0,-p.z-26,p.z-24))
           const farm=Math.hypot(Math.max(0,Math.abs(p.x-farmX)-farmWidth/2),Math.max(0,-p.y,p.y-26),Math.max(0,Math.abs(p.z-farmZ)-farmDepth/2))
           if(Math.min(site,farm)>58*camera.projectionMatrix.elements[5])geometry.setDrawRange(near,far)
@@ -197,8 +199,8 @@ class Kit {
       if(key==='nut'){
         const count=mesh.count
         mesh.onBeforeRender=(_r,_s,camera)=>{
-          const p=camera.position
-          const distance=Math.hypot(p.x,Math.max(0,-p.y,p.y-roofY-4),Math.max(0,-p.z-25,p.z-19))
+          const p=camera.position,z=p.z-mesh.matrixWorld.elements[14]
+          const distance=Math.hypot(p.x-mesh.matrixWorld.elements[12],Math.max(0,-p.y,p.y-roofY-4),Math.max(0,-z-25,z-19))
           mesh.count=distance>44*camera.projectionMatrix.elements[5]?0:count
         }
         mesh.onAfterRender=()=>{mesh.count=count}
@@ -472,7 +474,7 @@ function materials(t: TextureSet,site:LaunchSite) {
     shader.vertexShader = 'attribute float surfaceId; '+varying+shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
       vec3 beamX=instanceMatrix[0].xyz,beamZ=instanceMatrix[2].xyz;
       vec3 gratePosition=(instanceMatrix*vec4(position,1.)).xyz;
-      vec3 eye=cameraPosition-gratePosition;
+      vec3 eye=cameraPosition-modelMatrix[3].xyz-gratePosition;
       vGrateCoord=vec3(position.xz*vec2(length(beamX),length(beamZ))+fract(surfaceId)*17.,gratePosition.y);
       vMapUv=(position.xz+.5)*vec2(length(beamX),length(beamZ))/vec2(1.44,2.52);
       vGrateRay=vec4(dot(eye,normalize(beamX)),dot(eye,normalize(beamZ)),eye.y,abs(normal.y));`)

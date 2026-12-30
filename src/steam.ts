@@ -2,6 +2,7 @@ import {
   Box3, Data3DTexture, LinearFilter, Matrix4, RepeatWrapping, ShaderMaterial, Vector3,
   type InstancedMesh,
 } from 'three'
+import { lightDirection } from './earth'
 import { sunDirection } from './environment'
 import { seeded } from './textures'
 
@@ -13,8 +14,8 @@ export interface SteamSource {
   nozzleY:number
 }
 
-// The diagonal of one cell points at the sun. Two sweeps down the grid
-// (direct and overhead) then need only one neighbour each, with no resampling.
+// The midday sun follows the original cell diagonal. During replay the
+// incoming light can cross several horizontal cells per vertical step.
 const nx=144,ny=60,nz=104,row=nx*4,plane=ny*row
 const cell=sunDirection.clone().multiplyScalar(5/sunDirection.x)
 const extent=cell.clone().multiply(new Vector3(nx,ny,nz))
@@ -123,12 +124,23 @@ export class SteamField {
         }
       }
     }
-    for(let z=z1;z>=z0;z--)for(let y=y1;y>=y0;y--){
-      let k=z*plane+y*row+x0*4
-      for(let x=x0;x<=x1;x++,k+=4){
-        const above=k+row,sun=above+plane+4
-        field[k+1]=Math.min(255,field[sun+1]+(field[sun]+field[k])*.13+.5)
-        field[k+2]=Math.min(255,field[above+2]+(field[above]+field[k])*.045+.5)
+    const direction=lightDirection.lengthSq()?lightDirection:sunDirection
+    const rise=Math.max(.1,direction.y)
+    const sx=cell.y*direction.x/(cell.x*rise),sz=cell.y*direction.z/(cell.z*rise)
+    const extinction=.13*cell.y/(rise*cell.length())
+    // A constant shear per layer avoids accumulating rounding error on
+    // shallow solar rays while keeping the two light sweeps in one pass.
+    for(let y=y1;y>=y0;y--){
+      const dx=Math.round((y+1)*sx)-Math.round(y*sx)
+      const dz=Math.round((y+1)*sz)-Math.round(y*sz)
+      for(let z=z1;z>=z0;z--){
+        let k=z*plane+y*row+x0*4
+        for(let x=x0;x<=x1;x++,k+=4){
+          const above=k+row,sun=above+dz*plane+4*dx
+          const lit=x+dx>=0&&x+dx<nx&&z+dz>=0&&z+dz<nz
+          field[k+1]=Math.min(255,(lit?field[sun+1]+field[sun]*extinction:0)+field[k]*extinction+.5)
+          field[k+2]=Math.min(255,field[above+2]+(field[above]+field[k])*.045+.5)
+        }
       }
     }
     this.min.set(x0-2,y0-2,z0-2).multiply(cell).add(origin)
@@ -244,7 +256,7 @@ export function createSteamPass(vertexShader:string,reconstruct:string,uniforms:
     vertexShader,fragmentShader:reconstruct+march,depthTest:false,depthWrite:false,
     uniforms:{...uniforms,medium:{value:field.texture},eddies:{value:turbulence()},
       minimum:{value:field.min},maximum:{value:field.max},origin:{value:origin},extent:{value:extent},
-      sun:{value:sunDirection},eye:{value:new Matrix4()},elapsed:{value:0},power:{value:0},nozzleY:{value:0},night:{value:0}},
+      sun:{value:lightDirection},eye:{value:new Matrix4()},elapsed:{value:0},power:{value:0},nozzleY:{value:0},night:{value:0}},
   })
   return (source:SteamSource,eye:Matrix4,night:number)=>{
     field.update(source)

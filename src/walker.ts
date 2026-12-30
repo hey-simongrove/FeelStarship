@@ -1,7 +1,7 @@
 import { Euler, Vector3 } from 'three'
 import { STAND } from './recovery'
-import { cargo, terrainHeight } from './terrain'
-import { launchSite, type LaunchSite } from './launchSite'
+import { cargo, shoreDistance, terrainHeight } from './terrain'
+import { launchSite, padOffsetX, padOffsetZ, type LaunchSite } from './launchSite'
 import { V3, type Vehicle } from './vehicle'
 
 export const stops=launchSite(V3).stops
@@ -87,6 +87,24 @@ export class Walker {
     this.grounded=true
     this.nextStep=2.7
     this.clear()
+  }
+  // Crossing the service road changes the local origin. Carry movement and
+  // held controls across, leaving doors, lifts and hatches at their own pad.
+  walkFrom(from:Walker,offset:Vector3){
+    this.feet.copy(from.feet).sub(offset)
+    this.view.copy(from.view)
+    this.vertical=from.vertical
+    this.grounded=from.grounded
+    this.stride=from.stride
+    this.nextStep=from.nextStep
+    this.moving=from.moving
+    this.landing=from.landing
+    this.jumpHeld=from.jumpHeld
+    this.ladder=this.riding=false
+    this.deck=this.vehicle.deckY
+    this.keys=new Set(from.keys)
+    this.dragX=from.dragX
+    this.dragZ=from.dragZ
   }
   clear(){this.keys.clear();this.dragX=this.dragZ=0}
   turn(dx:number,dy:number){
@@ -178,7 +196,10 @@ export class Walker {
       if(Math.abs(x)<6.83&&bz< -2.49)return Infinity
       return bunkerY
     }
-    if(Math.abs(x)>980||Math.abs(z)>980)return Infinity
+    // The same east and west boundaries must apply on both sides of the road.
+    const worldX=x+(this.site.v4?padOffsetX:0)
+    const worldZ=z+(this.site.v4?padOffsetZ:0)
+    if(worldX<padOffsetX-980||worldX>980||Math.abs(z)>980||shoreDistance(worldX,worldZ)>0)return Infinity
     if(this.transferStand&&Math.hypot(x,z-STAND.z)<5.3)return Infinity
     if(Math.abs(x)<trenchX&&Math.abs(z)<trenchZ){
       if(Math.abs(x)<8.7)return -1.27-.77*Math.abs(x)

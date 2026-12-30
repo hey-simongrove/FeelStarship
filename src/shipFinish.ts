@@ -1,9 +1,9 @@
-import { DoubleSide, MeshStandardMaterial, Texture } from 'three'
-import { sunDirection } from './environment'
+import { DoubleSide, MeshStandardMaterial, Texture, type Vector3 } from 'three'
+import { lightDirection, spaceLight } from './earth'
 import type { Vehicle } from './vehicle'
 
 type Surface = 'booster' | 'ship' | 'flap'
-type SkinState = Record<'night'|'skinHeat'|'heatTrace'|'frost',{value:number}>
+type SkinState = Record<'night'|'skinHeat'|'heatTrace'|'frost',{value:number}>&{siteOrigin:{value:Vector3}}
 
 /** Brushed plate, HAZ welds and the leeward/thermal-protection boundary all
  * share a position in vehicle space. They stay on the vehicle during staging. */
@@ -22,9 +22,11 @@ export function steelSkin(kind:Surface,textures:Record<string,Texture>,vehicle:V
     shader.uniforms.uWear = { value: textures.fields }
     shader.uniforms.uGantry = { value: textures.gantry }
     shader.uniforms.uApron = { value: textures.apron }
-    shader.uniforms.uSun = { value: sunDirection }
+    shader.uniforms.uSun = { value:lightDirection }
+    shader.uniforms.uSpaceLight = { value:spaceLight }
     shader.uniforms.uStamp = {value:stamp}
     shader.uniforms.uNight = state.night
+    shader.uniforms.uSiteOrigin = state.siteOrigin
     shader.uniforms.uSkinHeat = state.skinHeat
     shader.uniforms.uFrost = state.frost
     shader.uniforms.uFinish = { value:textures.finish }
@@ -37,7 +39,7 @@ export function steelSkin(kind:Surface,textures:Record<string,Texture>,vehicle:V
         vFace = ${flap ? 'step(.999,color.r)*normal.z*(gl_InstanceID==0?1.:-1.)' : 'normal.z'};`)
     shader.fragmentShader = `
       uniform sampler2D uGrain, uWear, uGantry, uStamp, uApron, uFinish;
-      uniform vec3 uSun;
+      uniform vec3 uSun,uSiteOrigin,uSpaceLight;
       uniform float uNight,uSkinHeat,uFrost,uHeatTrace;
       varying vec3 vSkin,vAxis;
       varying float vFace;
@@ -245,7 +247,7 @@ export function steelSkin(kind:Surface,textures:Record<string,Texture>,vehicle:V
         // Replace incident specular radiance before the BRDF, preserving the
         // Fresnel response, direct sun, shadowing and local engine lights.
         mat3 toWorld=transpose(mat3(viewMatrix));
-        vec3 origin=cameraPosition-toWorld*vViewPosition;
+        vec3 origin=cameraPosition-uSiteOrigin-toWorld*vViewPosition;
         float onSite=1.-smoothstep(145.,450.,length(origin-vec3(0.,65.,0.)));
         if(tile<.5){
           vec3 ray=toWorld*reflect(-geometryViewDir,normal);
@@ -259,6 +261,16 @@ export function steelSkin(kind:Surface,textures:Record<string,Texture>,vehicle:V
             ambient+=vec3(.42,.44,.48)*exp(-abs(ray.y)*14.);
             ambient*=mix(vec3(1.),vec3(.115,.177,.285),uNight);
           #endif
+          // From LEO the reflected sky is black above the local limb. The
+          // polished plates catch an extended blue/white source below it.
+          if(uSpaceLight.x>0.){
+            float dip=sqrt(max(0.,origin.y*.000000314));
+            float limb=ray.y+dip;
+            float earth=1.-smoothstep(-.06-blur,.06+blur,limb);
+            vec3 light=vec3(.026,.047,.083)+uSpaceLight.z*vec3(.21,.38,.64);
+            vec3 edge=vec3(.34,.65,.94)*exp(-15.*abs(limb))*(.22+uSpaceLight.z);
+            ambient=mix(ambient,light*earth+edge,uSpaceLight.x);
+          }
           // Intersect the yard and the front elevation in metres. A rough
           // plate integrates a wider footprint the farther the image lies.
           float groundT=max(0.,origin.y)/max(.0001,-ray.y);
@@ -283,7 +295,7 @@ export function steelSkin(kind:Surface,textures:Record<string,Texture>,vehicle:V
           float arc=exp(-1.56*pow2(dot(ray-uSun,longAxis)))*smoothstep(.1,.6,lat);
           vec3 skyTint=mix(vec3(.96,.819,.651),vec3(.753,.902,1.04),elevation);
           vec3 incident=ambient*(.51+.24*visibility);
-          incident+=skyTint*(1.46*flank+5.2*core)*arc*visibility*(1.-uNight);
+          incident+=skyTint*(1.46*flank+5.2*core)*arc*visibility*mix(1.-uNight,uSpaceLight.y,uSpaceLight.x);
           // Cool perimeter banks and the amber backwash from below the mount
           // recede as the vehicle leaves the complex.
           vec2 az=ray.xz/max(.001,length(ray.xz));

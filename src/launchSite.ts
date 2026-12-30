@@ -1,5 +1,12 @@
 import type { Vehicle } from './vehicle'
 
+// Stagger the aprons so the gantries don't eclipse the rockets when
+// looking down the range, especially in a narrow portrait viewport.
+export const padOffsetX=-360
+export const padOffsetZ=576
+export const padSpacing=Math.hypot(padOffsetX,padOffsetZ)
+export const padBoundary=294
+
 // Dimensions shared by the visible structure and the player's walkable surfaces.
 export function launchSite(vehicle:Vehicle) {
   const v4=vehicle.id==='V4'
@@ -33,11 +40,24 @@ export type LaunchSite=ReturnType<typeof launchSite>
 // in-game camera leaves extra space for the controls below the launch mount.
 export const overviewAngle=2.045
 export const overviewFov=38.3
-export function launchOverview(vehicle:Vehicle,aspect:number,preview:boolean){
+export function launchOverview(vehicle:Vehicle,aspect:number,preview:boolean,footerFraction=0){
   const top=vehicle.id==='V4'?190:146
-  const height=Math.max(top*(preview?1.21:aspect<.85?1.5:1.32),82/aspect)
+  // In landscape on phones the two-row footer can take a third of the view.
+  const extra=preview?0:Math.max(0,Math.min(.22,footerFraction-.14))
+  const height=Math.max(top*(preview?1.21:aspect<.85?1.68:1.48),82/aspect)/(1-extra*1.5)
+  const lens=Math.tan(overviewFov*Math.PI/360)
+  const radius=height/(2*lens)
+  // At the two ends of the range, look along the road in opposite directions.
+  // Solve the triangle from camera to both towers for the desired apparent
+  // separation. Narrow screens need a more end-on view than landscape.
+  const halfFov=Math.atan(lens*aspect)
+  const separation=Math.min(.71,halfFov*.91)
+  const bearing=separation+Math.asin(Math.min(.95,radius*Math.sin(separation)/padSpacing))
+  const downRange=Math.atan2(padOffsetX,padOffsetZ)
   return {
-    targetY:top*(preview?.5:.47),
-    radius:height/(2*Math.tan(overviewFov*Math.PI/360)),
+    targetY:top*(preview?.5:.47)-height*extra*.5,radius,
+    angle:preview?overviewAngle:downRange-bearing+(vehicle.id==='V3'?Math.PI:0),
+    yaw:preview?0:halfFov*.26,
+    tilt:(aspect<.85?.26:.2)-extra*.93,
   }
 }

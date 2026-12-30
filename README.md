@@ -13,7 +13,7 @@
   <a href="https://github.com/hey-simongrove/FeelStarship/stargazers">
     <img src="https://img.shields.io/github/stars/hey-simongrove/FeelStarship?style=for-the-badge&logo=github&color=0F172A&labelColor=1E293B" alt="GitHub Stars" />
   </a>
-  <img src="https://img.shields.io/badge/BUILD%20SIZE-200%2B%20KB%20GZIPPED-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
+  <img src="https://img.shields.io/badge/BUILD%20SIZE-400%2B%20KB%20GZIPPED-0EA5E9?style=for-the-badge" alt="400+ KB Gzipped" />
   <img src="https://img.shields.io/badge/STARSHIP-V3%20%C2%B7%20V4%20BETA-6366F1?style=for-the-badge" alt="Starship V3 · V4 Beta" />
   <img src="https://img.shields.io/badge/CRAFTED%20WITH-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Crafted with GPT-6.3-Astra Ultra" />
 </p>
@@ -27,22 +27,22 @@
 </p>
 
 <p>
-  <strong>Walk Starbase Pad 2, ignite 33 Raptor engines, and catch both stages with Mechazilla — inside a single 200+ KB offline HTML file.</strong>
+  <strong>Walk Starbase Pad 2, ignite 33 Raptor engines, and catch both stages with Mechazilla — in one offline HTML file under 500 KB gzipped.</strong>
 </p>
 
 <a href="https://officialbench.com/game/feelstarship">
   <img src="docs/images/night-overview.jpg" alt="FeelStarship — Starbase Pad 2 Night Overview" width="100%" />
 </a>
 
-<sub><b>STARBASE PAD 2 · NIGHT STANDBY</b> — 100% real-time procedural WebGL 2 · Zero external textures, models, or audio files · <a href="https://officialbench.com/game/feelstarship"><b>Play Now →</b></a></sub>
+<sub><b>STARBASE PAD 2 · NIGHT STANDBY</b> — Real-time WebGL 2 · Embedded Earth maps, procedural vehicles and audio · <a href="https://officialbench.com/game/feelstarship"><b>Play Now →</b></a></sub>
 
 <br /><br />
 
 <table>
   <tr>
     <td align="center" width="25%">
-      <h3><code>200+ KB</code></h3>
-      <sub><b>Gzipped Single HTML</b><br />~270 KB total · Zero external assets</sub>
+      <h3><code>400+ KB</code></h3>
+      <sub><b>Gzipped Single HTML</b><br />~490 KB total · Zero external assets</sub>
     </td>
     <td align="center" width="25%">
       <h3><code>33 Raptors</code></h3>
@@ -65,10 +65,10 @@
 
 ## ⚡ Why It's Technically Wild
 
-Everything you see in the screenshots above — the 124.4-meter stainless-steel Starship V3 stack, 33 articulated Raptor engines with cooling channels and turbopumps, OLIT-03 launch tower with a working elevator and 35 switchback stairs, dual-monitor Launch Control Bunker, 3-deck walkable Starship cabin, volumetric searchlights, shock-diamond methalox plumes, real-time reflections, AgX filmic post-processing, and speed-of-sound Web Audio synthesis — compiles into **one standalone HTML file (~270 KB gzipped)**.
+Everything you see in the screenshots above — the 124.4-meter stainless-steel Starship V3 stack, 33 articulated Raptor engines with cooling channels and turbopumps, OLIT-03 launch tower with a working elevator and 35 switchback stairs, dual-monitor Launch Control Bunker, 3-deck walkable Starship cabin, volumetric searchlights, shock-diamond methalox plumes, real-time reflections, AgX filmic post-processing, and speed-of-sound Web Audio synthesis — compiles into **one standalone HTML file (~490 KB gzipped)**.
 
 - **Zero external 3D models (`.glb` / `.obj`)** — every truss, clamp, weld seam, and heat-shield tile is synthesized in pure TypeScript.
-- **Zero texture images or audio files** — PBR surfaces, environment maps, HUD iconography, and rocket rumble are procedurally computed at runtime.
+- **Self-contained maps and sound** — NASA Earth Observatory and Natural Earth maps are embedded in the HTML. Vehicle finishes, sky scattering and engine audio are synthesized at runtime.
 - **100% offline-ready** — open `dist/index.html` directly in any WebGL 2 desktop browser with no server or internet required.
 - **Crafted with GPT-6.3-Astra Ultra** — architected and engineered end-to-end with **GPT-6.3-Astra Ultra**, pushing procedural WebGL 2, custom shaders, and real-time flight simulation to the limit.
 
@@ -82,7 +82,9 @@ Everything you see in the screenshots above — the 124.4-meter stainless-steel 
 | **Starship V4** | Beta | 150 m stack (80 m booster + 70 m ship), 42 Raptor 4 engines (33 + 9), 99 MN peak booster thrust, 190 m tower, dual catch and restack |
 
 > [!TIP]
-> In the local build, the start screen defaults to **V3**. You can switch to **V4 Beta** before entering the game. Only the selected vehicle appears on the pad. It waits there until you start the launch countdown.
+> The start screen previews one vehicle at a time, with **V3** selected by default. In the game, **V3** and **V4 Beta** each have a complete launch site. Select **V3** or **V4** in the bottom bar to switch pads. Both missions keep running independently through countdown, flight and recovery. Reset affects only the selected pad.
+
+Orbit follows the public [Flight 15](https://www.spacex.com/launches/starship-flight-15/) positions [archived by StarDash](https://stardash.live/archive). Select **View orbit** to start over Indonesia, then **Earth view** and **View orbital plane**. At 300× one revolution takes about 18 seconds. Use **Flight time** for solar lighting at Starbase and **T−30 s** for the extended countdown. Select **Next sat** during deployment to follow a satellite out of the bay. The 26 releases use the published window with modeled individual times. Scrub the UTC timeline to explore daylight and eclipse. V4 simulates the V3 track. The panel distinguishes WGS84 height from estimated surface clearance. Cloud cover, attitude, engine states and motion between samples are simulated. Choose **Quick catch** for manual booster recovery, solo return or restacking. [Flight data and methods (中文)](docs/orbital-flight.zh.md) · [Earth imagery credits](src/geo/README.md)
 
 ---
 
@@ -93,12 +95,12 @@ Everything you see in the screenshots above — the 124.4-meter stainless-steel 
     <td width="50%" valign="top">
       <img src="docs/images/launch-liftoff.jpg" alt="33-Raptor Night Liftoff" width="100%" />
       <h4>🔥 Launch Sequence &amp; 33-Raptor Liftoff</h4>
-      <p>Press <code>2</code> to start the countdown. V3 counts down from 5 seconds and starts the deluge at T−3.5 s. V4 counts down from 15 seconds and starts the deluge at T−6 s. Both ignite the 33 booster engines in three rings from T−2.5 s.</p>
+      <p>Press <code>2</code> to start a 5-second countdown on V3 or V4. The deluge starts at T−3.5 s. The 33 booster engines ignite one ring at a time from T−2.5 s.</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/mechazilla-catch.jpg" alt="Mechazilla Chopstick Catch" width="100%" />
       <h4>🦾 Dual-Stage Mechazilla Catch &amp; Restack</h4>
-      <p>Catch Super Heavy (<code>4</code>), lower and lock it onto the mount (<code>5</code>), then bring Starship S2 back (<code>B</code>) through plasma reentry, belly-flop flip, and mid-air chopstick catch to restack — or press <code>B</code> from standby for an instant solo Ship return.</p>
+      <p>In Quick catch mode, catch Super Heavy (<code>4</code>), lower and lock it onto the mount (<code>5</code>), then bring Starship S2 back (<code>B</code>) through plasma reentry, belly-flop flip, and mid-air chopstick catch to restack — or press <code>B</code> from standby for an instant solo Ship return.</p>
     </td>
   </tr>
   <tr>
@@ -139,7 +141,7 @@ Everything you see in the screenshots above — the 124.4-meter stainless-steel 
 | Key | Action | Key | Action |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | Water deluge system | <kbd>N</kbd> / <kbd>C</kbd> | Toggle Day/Night · Hide/Show HUD |
-| <kbd>2</kbd> | Launch countdown (V3 5 s / V4 15 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Walk &amp; sprint (first-person views) |
+| <kbd>2</kbd> | Launch countdown (5 s) | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | Walk &amp; sprint (first-person views) |
 | <kbd>3</kbd> | Cycle surveillance feeds | <kbd>Space</kbd> / <kbd>Q</kbd> | Jump · Climb cabin ladder up / down |
 | <kbd>4</kbd> | Recover Super Heavy booster | <kbd>E</kbd> | Press console buttons, airlock &amp; lift |
 | <kbd>B</kbd> | Starship S2 reentry &amp; catch | <kbd>V</kbd> / <kbd>Esc</kbd> | Toggle mouse lock · Drag look |
@@ -183,7 +185,7 @@ Build the standalone single-file HTML artifact (`dist/index.html`) and run type-
 ```bash
 npm run check     # TypeScript type-check
 npm test          # Automated simulation & geometry tests
-npm run build     # Outputs a single self-contained dist/index.html (~270 KB gzipped)
+npm run build     # Outputs a single self-contained dist/index.html (~490 KB gzipped)
 ```
 
 Only the [hosted game](https://officialbench.com/game/feelstarship) counts page views through OfficialBench's Umami Cloud proxy. The tracker omits query strings and URL fragments. Local builds and offline copies make no analytics requests.

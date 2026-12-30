@@ -46,6 +46,8 @@ export function onLanguageChange(refresh:()=>void){
 }
 
 const phaseNames:Record<string,string>={
+  'MAX Q':'最大动压','HOT STAGING':'热分离','SHIP ASCENT':'星舰爬升','COAST':'惯性滑行',
+  'INSERTION':'入轨点火','IN ORBIT':'在轨飞行','PAYLOAD DEPLOY':'部署卫星','DESCENT':'离轨滑行','ATMOSPHERIC ENTRY':'大气再入',
   'STANDBY':'待发射','DELUGE ACTIVE':'水冷已启动','COUNTDOWN':'发射倒计时','DELUGE':'水冷导流','IGNITION':'发动机点火',
   'LIFTOFF':'离架升空','ASCENT':'加速爬升','CATCH READY':'回收就绪','REENTRY':'助推器返航','LANDING BURN':'着陆点火',
   'FINAL APPROACH':'机械臂对准','BOOSTER CAUGHT':'助推器已捕获','BOOSTER SECURED':'助推器已就位',

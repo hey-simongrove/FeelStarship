@@ -276,7 +276,7 @@ export function engines(booster:Group,ship:Group,textures:Record<string,Texture>
   booster.add(cluster.root);ship.add(upper.root,vac.root)
   const tilt=new Matrix4(),centered=new Vector2(),previous=new Vector2()
   return (seconds:number,count:number,thrust:number,upperCount:number,gimbal:number,boosterGimbal=centered)=>{
-    const dt=Math.max(0,Math.min(.2,seconds-elapsed.value))
+    const dt=seconds-elapsed.value
     elapsed.value=seconds
     upperBurn.value=upperCount
     gimbalEngines(upper.root,gimbal)
@@ -293,6 +293,7 @@ export function engines(booster:Group,ship:Group,textures:Record<string,Texture>
     }
     firing.value=count
     const target=count?Math.min(1,thrust/(count*(v4?3:2.45))):0
-    heat.value+=(target-heat.value)*(1-Math.exp(-dt*(count?7:.42)))
+    if(dt<0||dt>1)heat.value=target
+    else heat.value+=(target-heat.value)*(1-Math.exp(-dt*(count?7:.42)))
   }
 }

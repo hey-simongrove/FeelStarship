@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import { returnShockTime } from './atmosphere'
 import type { Mission } from './flight'
 
 type Surface = 'sand' | 'grating' | 'concrete' | 'hull'
@@ -20,7 +21,7 @@ class PressureHistory {
     this.write=this.size=this.distance=this.water=0
   }
   push(t:number,mission:Mission) {
-    const upper=mission.vehicle.id==='V4'&&mission.upperAscent
+    const upper=(mission.vehicle.id==='V4'||mission.orbital)&&mission.upperAscent
     const p=upper?mission.upper:mission.body
     const thrust=upper?mission.upperThrust:mission.thrust
     const i=this.write*6
@@ -229,12 +230,13 @@ class Mixer {
     const now=this.ctx.currentTime
     const target=(param:AudioParam,value:number,rate=.1)=>param.setTargetAtTime(value,now,rate)
     const air=clamp((height-50)/100)
+    const density=clamp((60000-height)/40000)**2
     const breeze=.73+.17*Math.sin(.7*t)+.1*Math.sin(1.52*t+.7)
     const hz=286+87*Math.sin(.35*t)+19*Math.sin(.67*t)+28*air
     target(this.windBand.frequency,hz)
     target(this.windBand2.frequency,hz*1.05)
-    target(this.wind.gain,breeze*(indoors?.041:.259+air*.21))
-    target(this.gust.gain,breeze*(indoors?.003:.012+air*.115))
+    target(this.wind.gain,density*breeze*(indoors?.041:.259+air*.21))
+    target(this.gust.gain,density*breeze*(indoors?.003:.012+air*.115))
     target(this.interior.gain,indoors?(ship?.098:.063):0)
     target(this.lift.gain,lift?.069:0,.085)
     target(this.water.gain,deluge*(indoors?.24:.45),.08)
@@ -252,6 +254,7 @@ export class Soundscape {
   private mixer?:Mixer
   private history=new PressureHistory()
   private lastTime=-Infinity
+  private previousMet=NaN
   private previousPressure=0
   private previousTick=0
   private shock=0
@@ -281,6 +284,7 @@ export class Soundscape {
     this.wave=null
     this.heardBoom=this.heardCatch=false
     this.lastTime=-Infinity
+    this.previousMet=NaN
     this.shock=this.shake=this.previousPressure=0
     this.previousTick=0
     this.mixer?.reset()
@@ -343,11 +347,16 @@ export class Soundscape {
     }
   }
   update(dt:number,time:number,listener:Vector3,mission:Mission,inBunker:boolean,inShip:boolean,liftMoving:boolean) {
+    if(mission.orbitalFlight&&mission.rate===0){
+      this.mixer?.update(time,100000,false,false,false,0,0,0,0,false)
+      return 0
+    }
     if(time<this.lastTime)this.reset()
     if(time!==this.lastTime)this.history.push(time,mission)
     this.lastTime=time
     const pad=Math.hypot(listener.x,listener.y,listener.z)
-    const raw=this.history.read(time,listener,pad)
+    const air=clamp((60000-listener.y)/40000)**2
+    const raw=air*this.history.read(time,listener,pad)
     const distance=this.history.distance
     const attenuation=1/Math.sqrt(1+(distance/390)**2)
     const indoors=inBunker||inShip
@@ -367,17 +376,23 @@ export class Soundscape {
       this.waveAge=0
       this.heardBoom=this.heardCatch=false
     }
+    let arrival=false
     if(this.wave&&!this.heardBoom){
       this.waveAge+=dt
-      if(this.waveAge+1e-9>=this.wave.distanceTo(listener)/soundSpeed){
-        this.heardBoom=true
-        this.shock=1
-        for(const delay of [0,.22]){
-          m?.tone(75,28,.48,.26,delay)
-          m?.burst(330,.46,.15,delay,'crackle')
-          m?.burst(69,.32,1.5,delay+.08,'brown')
-          if(inBunker)m?.tone(158,146,.085,.31,delay+.015)
-        }
+      arrival=this.waveAge+1e-9>=this.wave.distanceTo(listener)/soundSpeed
+    }else if(mission.orbitalFlight&&!this.heardBoom&&listener.y<1500&&mission.clock>81030&&mission.clock<81130){
+      const at=returnShockTime(listener)
+      arrival=this.previousMet<at&&mission.clock>=at
+    }
+    this.previousMet=mission.clock
+    if(arrival){
+      this.heardBoom=true
+      this.shock=1
+      for(const delay of [0,.22]){
+        m?.tone(75,28,.48,.26,delay)
+        m?.burst(330,.46,.15,delay,'crackle')
+        m?.burst(69,.32,1.5,delay+.08,'brown')
+        if(inBunker)m?.tone(158,146,.085,.31,delay+.015)
       }
     }
     if(mission.mode==='caught'&&!this.heardCatch&&mission.caughtTime>=
@@ -393,14 +408,14 @@ export class Soundscape {
       m?.burst(1570,.23*attenuation,.245,0,'crackle')
     }
     this.previousPressure=raw
-    const spray=this.history.water/Math.sqrt(1+(pad/172)**2)
+    const spray=air*this.history.water/Math.sqrt(1+(pad/172)**2)
     const block4=mission.vehicle.id==='V4'
     const farm=Math.hypot(listener.x+(block4?125:115),listener.z+(block4?48:45),listener.y-9)
     const vents=(mission.mode==='count'||(mission.mode==='caught'&&mission.caughtTime<8))?1:.25
-    const vapor=Math.max(1/(1+farm/23),vents/(1+pad/59))
+    const vapor=air*Math.max(1/(1+farm/23),vents/(1+pad/59))
     m?.update(time,listener.y,indoors,inShip,liftMoving,power,distance,spray,vapor,block4)
     const impact=clamp(power*.87+this.shock*.82+spray*.023)
     this.shake+=(impact-this.shake)*(1-Math.exp(-Math.max(0,dt)*(impact>this.shake?45:8)))
-    return this.shake
+    return air*this.shake
   }
 }

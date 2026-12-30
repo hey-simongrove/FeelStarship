@@ -13,7 +13,7 @@
   <a href="https://github.com/hey-simongrove/FeelStarship/stargazers">
     <img src="https://img.shields.io/github/stars/hey-simongrove/FeelStarship?style=for-the-badge&logo=github&color=0F172A&labelColor=1E293B" alt="GitHub Stars" />
   </a>
-  <img src="https://img.shields.io/badge/%E3%83%93%E3%83%AB%E3%83%89%E3%82%B5%E3%82%A4%E3%82%BA-200%2B%20KB%20GZIP-0EA5E9?style=for-the-badge" alt="200+ KB Gzipped" />
+  <img src="https://img.shields.io/badge/%E3%83%93%E3%83%AB%E3%83%89%E3%82%B5%E3%82%A4%E3%82%BA-400%2B%20KB%20GZIP-0EA5E9?style=for-the-badge" alt="400+ KB Gzipped" />
   <img src="https://img.shields.io/badge/STARSHIP-V3%20%C2%B7%20V4%20BETA-6366F1?style=for-the-badge" alt="Starship V3 · V4 Beta" />
   <img src="https://img.shields.io/badge/CRAFTED%20WITH-GPT--6.3--ASTRA%20ULTRA-111827?style=for-the-badge&logo=sparkles&logoColor=38BDF8" alt="Crafted with GPT-6.3-Astra Ultra" />
 </p>
@@ -27,7 +27,7 @@
 </p>
 
 <p>
-  <strong>スターベース Pad 2 を歩き、33基のラプターエンジンに点火し、メカジラのアームで両段をキャッチ——すべてがわずか 200+ KB（Gzip圧縮後）の単一オフライン HTML に凝縮。</strong>
+  <strong>スターベース Pad 2 を歩き、33基のラプターエンジンに点火し、メカジラのアームで両段をキャッチ——すべてがわずか 400+ KB（Gzip圧縮後）の単一オフライン HTML に凝縮。</strong>
 </p>
 
 <a href="https://officialbench.com/game/feelstarship">
@@ -41,8 +41,8 @@
 <table>
   <tr>
     <td align="center" width="25%">
-      <h3><code>200+ KB</code></h3>
-      <sub><b>単一 HTML（Gzip 圧縮後）</b><br />約 270 KB · 外部アセットゼロ</sub>
+      <h3><code>400+ KB</code></h3>
+      <sub><b>単一 HTML（Gzip 圧縮後）</b><br />約 490 KB · 外部アセットゼロ</sub>
     </td>
     <td align="center" width="25%">
       <h3><code>33 Raptor</code></h3>
@@ -63,12 +63,12 @@
 
 ---
 
-## ⚡ 驚異のエンジニアリング：なぜ 200+ KB で動くのか
+## ⚡ 驚異のエンジニアリング：なぜ 400+ KB で動くのか
 
-スクリーンショットに映るすべて——高さ 124.4 m のステンレス製 Starship V3、冷却管やターボポンプまで再現された 33 基のラプターエンジン、可動エレベーターと 35 折り返し階段を備えた OLIT-03 発射塔、リアルタイム監視モニター付き管制バンカー、3 層構造の船内キャビン、夜間サーチライト、ショックダイヤモンドを描くメタロックス噴炎、動的環境反射、AgX フィルミックトーンマッピング、音速遅延を伴う Web Audio 轟音——これらすべてが**Gzip 圧縮後に約 270 KB の単一 HTML ファイル**に収まっています。
+スクリーンショットに映るすべて——高さ 124.4 m のステンレス製 Starship V3、冷却管やターボポンプまで再現された 33 基のラプターエンジン、可動エレベーターと 35 折り返し階段を備えた OLIT-03 発射塔、リアルタイム監視モニター付き管制バンカー、3 層構造の船内キャビン、夜間サーチライト、ショックダイヤモンドを描くメタロックス噴炎、動的環境反射、AgX フィルミックトーンマッピング、音速遅延を伴う Web Audio 轟音——これらすべてが**Gzip 圧縮後に約 490 KB の単一 HTML ファイル**に収まっています。
 
 - **外部 3D モデルゼロ（`.glb` / `.obj` なし）** — すべてのトラス、クランプ、溶接跡、耐熱タイルを TypeScript でリアルタイム生成。
-- **外部テクスチャ・音声ゼロ** — PBR 金属表面、環境マップ、UI アイコン、エンジン音響まで完全プロシージャル合成。
+- **地球の地図を内蔵** — NASA Earth Observatory と Natural Earth の地図を HTML に同梱し、機体の材質やエンジン音はリアルタイムで生成します。
 - **完全オフライン動作** — `dist/index.html` を WebGL 2 対応ブラウザーで直接開くだけ。サーバーも通信も不要です。
 - **GPT-6.3-Astra Ultra によって創造** — プロシージャル WebGL 2 設計からカスタムシェーダー、120 Hz 飛行物理・音響合成まで **GPT-6.3-Astra Ultra** を用いて構築され、次世代 AI エンジニアリングの可能性を体現しています。
 
@@ -82,7 +82,9 @@
 | **Starship V4** | Beta | 全高 150 m（ブースター 80 m ＋ 宇宙船 70 m）、ラプター 4 を計 42 基搭載（33 ＋ 9）。第 1 段の最大推力は 99 MN。高さ 190 m の発射塔で両段を捕獲し、再結合できます。 |
 
 > [!TIP]
-> ローカル版のスタート画面では、初期設定の **V3** から **V4 Beta** に切り替えられます。ゲームに入ると、発射台には選んだ機体だけが表示されます。打ち上げのカウントダウンを開始するまで、その場で待機します。
+> スタート画面には選択中の機体だけが表示されます。初期設定は **V3** です。ゲーム内では **V3** と **V4 Beta** にそれぞれ専用の発射場があり、画面下部の **V3** または **V4** で切り替えられます。カウントダウン、飛行、回収は両方の発射場で独立して進み、リセットは選択中の発射場だけに適用されます。
+
+標準の **Orbit** では[第15回飛行の公開軌跡](https://stardash.live/archive)を再生します。**View orbit** で軌道上へ移動し、**Earth view** と **View orbital plane** で地球と軌道を確認できます。300倍速なら約18秒で1周します。V4 は V3 の軌跡を使用したシミュレーションです。手動回収は **Quick catch** で操作できます。
 
 ---
 
@@ -93,12 +95,12 @@
     <td width="50%" valign="top">
       <img src="../images/launch-liftoff.jpg" alt="33基ラプター夜間リフトオフ" width="100%" />
       <h4>🔥 33基ラプター点火＆フル打上げシーケンス</h4>
-      <p><code>2</code> キーでカウントダウンを開始します。V3 は 5 秒前から、V4 は 15 秒前からカウントダウンし、散水はそれぞれ 3.5 秒前と 6 秒前に始まります。どちらも 2.5 秒前からブースターの 33 基のエンジンが内側のリングから順に点火します。</p>
+      <p><code>2</code> キーで 5 秒間のカウントダウンを開始します。V3、V4 ともに打上げ 3.5 秒前に散水が始まり、2.5 秒前からブースターの 33 基のエンジンが内側のリングから順に点火します。</p>
     </td>
     <td width="50%" valign="top">
       <img src="../images/mechazilla-catch.jpg" alt="メカジラ・チョップスティック捕獲" width="100%" />
       <h4>🦾 メカジラによる両段キャッチ＆リスタック</h4>
-      <p>高度 1,500 m 到達後、<code>4</code> でブースター帰還・捕獲、<code>5</code> で降下固定。続けて <code>B</code> で Starship 本体のプラズマ再突入・ベリーフロップ反転・空中キャッチから再結合まで体験できます（待機中から <code>B</code> で単独帰還も可能）。</p>
+      <p>Quick catch モードでは、高度 1,500 m 到達後、<code>4</code> でブースター帰還・捕獲、<code>5</code> で降下固定。続けて <code>B</code> で Starship 本体のプラズマ再突入・ベリーフロップ反転・空中キャッチから再結合まで体験できます（待機中から <code>B</code> で単独帰還も可能）。</p>
     </td>
   </tr>
   <tr>
@@ -139,7 +141,7 @@
 | キー | 操作 | キー | 操作 |
 | :---: | :--- | :---: | :--- |
 | <kbd>1</kbd> | 水冷デリュージ切替 | <kbd>N</kbd> / <kbd>C</kbd> | 昼夜切替 · HUD 表示 / 非表示 |
-| <kbd>2</kbd> | 打上げカウントダウン（V3 は 5 秒、V4 は 15 秒） | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 一人称歩行・ダッシュ |
+| <kbd>2</kbd> | 打上げカウントダウン（5 秒） | <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Shift</kbd> | 一人称歩行・ダッシュ |
 | <kbd>3</kbd> | 監視カメラ映像切替 | <kbd>Space</kbd> / <kbd>Q</kbd> | ジャンプ · 船内ハシゴ上昇 / 下降 |
 | <kbd>4</kbd> | ブースター帰還・捕獲 | <kbd>E</kbd> | 管制ボタン・ハッチ・エレベーター操作 |
 | <kbd>B</kbd> | スターシップ再突入・捕獲 | <kbd>V</kbd> / <kbd>Esc</kbd> | マウスロック切替・ドラッグ視点復帰 |
@@ -159,7 +161,7 @@ npm run dev       # ローカル開発サーバーを起動
 ```bash
 npm run check     # TypeScript 型チェック
 npm test          # 自動シミュレーションテスト
-npm run build     # 約 270 KB（Gzip 後）の単一ファイル dist/index.html を出力
+npm run build     # 約 490 KB（Gzip 後）の単一ファイル dist/index.html を出力
 ```
 
 ---

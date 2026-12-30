@@ -2,10 +2,16 @@ import {
   AdditiveBlending, CylinderGeometry, InstancedMesh, Matrix4, Scene, ShaderMaterial,
   Sphere, Texture, Vector3,
 } from 'three'
-import { STAGING_ALTITUDE, ignitionLevels, type Mission } from './flight'
+import { ignitionLevels, type Mission } from './flight'
 import { boosterRings } from './raptors'
 import { boosterGimbalPose } from './recovery'
 import { smooth } from './terrain'
+
+// Visual expansion proxy based on the square root of ambient pressure.
+// Decouple the exhaust from the quick-catch demo's 1,500 m staging trigger.
+export function plumeExpansion(height:number){
+  return 1-Math.exp(-Math.max(0,height)/14600)
+}
 
 export const conePath = `
 // The front-facing proxy gives the entry. Intersect the same ray with
@@ -50,7 +56,7 @@ export function createBoosterPlume(scene: Scene, fields: Texture) {
         float lip=mixed?wake.x:instanceMatrix[0].x;
         float reach=mixed?wake.y:(2.+(20.+4.*block4)*sqrt(power));
         reach*=1.+.024*sin(phase+time*16.)+.012*sin(phase*7.+time*29.);
-        float slope=mixed?.097+.054*expansion:.046+.018*expansion;
+        float slope=mixed?.103+.34*expansion:.046+.108*expansion;
         shape=vec4(lip,slope,reach,phase);
         float z=(.5-position.y)*reach;
         entrance=vec3(position.xz*(lip+slope*z),z);
@@ -82,7 +88,7 @@ export function createBoosterPlume(scene: Scene, fields: Texture) {
         if(shape.w>0.){
           float phase=shape.w;
           vec3 n=texture2D(fields,vec2(dot(uv,vec2(.34,.29))+phase,p.z*.061-time*1.9)).rgb-.5;
-          float shock=p.z*(2.65-.41*expansion)/(1.+.36*age)+.21*sin(time*15.+phase);
+          float shock=p.z*(2.65-1.06*expansion)/(1.+.36*age)+.21*sin(time*15.+phase);
           float r=length(uv+(.02+.44*age)*n.gb);
           float width=.76+.13*cos(shock)+age*n.r*.57;
           float cell=pow(max(0.,cos(shock+3.14*r)),6.)*exp(-3.8*age);
@@ -90,12 +96,13 @@ export function createBoosterPlume(scene: Scene, fields: Texture) {
           // The higher-pressure Raptor 4 has a brighter methane-blue lip
           // and a second train of travelling shock diamonds.
           cell+=block4*.64*pow(max(0.,cos(age*28.-time*12.)),6.)*exp(-2.9*age);
+          cell*=1.-expansion;
           vec3 lip=mix(vec3(.054,.39,3.1),vec3(.56,1.52,3.35),block4);
           vec3 core=mix(lip,vec3(3.8,3.3,2.6)+block4,smoothstep(.04,.28,age));
-          color=mix(core,vec3(3.4,.51,.085),smoothstep(.24,.65,hot));
+          color=mix(core,mix(vec3(3.4,.51,.085),vec3(.97,.73,2.04),expansion),smoothstep(.24,.65,hot));
           color+=vec3(1.5,2.3,3.9)*cell;
           density=exp(-2.4*r*r/(width*width))*(1.-smoothstep(.69,.99,length(uv)));
-          density*=(1.-smoothstep(.27,.95,hot))*(.66+.63*n.r+.28*cell);
+          density*=(1.-smoothstep(.27,.95,hot))*(.66+.63*n.r+.28*cell)/(1.+.32*expansion*p.z);
         }else{
           // Stretch two independent, advected fields down the flow. Lateral
           // displacement and entrainment grow as the streams break up.
@@ -109,10 +116,15 @@ export function createBoosterPlume(scene: Scene, fields: Texture) {
           vec3 white=vec3(6.1,5.1,4.4);
           vec3 orange=mix(vec3(5.1,.91,.065),vec3(1.71,.059,.019),smoothstep(.46,.93,heat));
           color=mix(white,orange,smoothstep(.14,.58,heat));
-          color+=expansion*vec3(.16,.08,.37)*smoothstep(.31,.88,heat);
+          // As the surrounding pressure drops, adjacent streams merge closer
+          // to the bells. A diffuse shell replaces the dense amber wake.
+          float mixing=smoothstep(.13,.91,expansion);
+          float shell=r-.61+.09*noise;
+          color=mix(color,mix(vec3(3.1,3.7,5.4),vec3(.77,.29,1.12),smoothstep(.02,.64,heat)),mixing);
           density=smoothstep(3.6,15.,p.z)*(1.-smoothstep(.58,.97,age));
           density*=exp(-2.83*r*r)*(1.-smoothstep(.65,.99,length(uv)));
           density*=(1.-smoothstep(.55,1.12,heat))*(.92+1.1*noise);
+          density*=mix(1.,(.72+.52*exp(-51.*shell*shell))/(1.+2.5*age),mixing);
         }
         // Limit glare inside the flame trench, where the eye is close to
         // the jet axes and many long chords can coincide in a single pixel.
@@ -133,7 +145,7 @@ export function createBoosterPlume(scene: Scene, fields: Texture) {
     }
   }
   jets.name='Super Heavy · Raptor exhaust'
-  jets.boundingSphere=new Sphere(new Vector3(0,-48,0),53)
+  jets.boundingSphere=new Sphere(new Vector3(0,-63,0),86)
   jets.renderOrder=7
   jets.visible=false
   scene.add(jets)
@@ -145,8 +157,8 @@ export function createBoosterPlume(scene: Scene, fields: Texture) {
     jets.quaternion.copy(mission.attitude)
     jets.count=mission.engines+1
     boosterGimbalPose(mission.boosterGimbal,gimbal.value)
-    time.value=t
-    expansion.value=smooth(0,STAGING_ALTITUDE,mission.altitude)
+    time.value=mission.orbital?mission.clock:t
+    expansion.value=plumeExpansion(mission.altitude)
     block4.value=mission.vehicle.id==='V4'?1:0
     const thrust=Math.min(1,mission.thrust/mission.vehicle.thrustMN)
     const active=33*thrust
@@ -156,6 +168,6 @@ export function createBoosterPlume(scene: Scene, fields: Texture) {
     else rings.value.setScalar(Math.min(1,active/mission.engines))
     const rim=1.44+1.3*smooth(3,6,active)+1.53*smooth(13,19,active)
     const burn=Math.sqrt(thrust)
-    wake.value.set(rim,13+(69+12*block4.value)*burn,burn)
+    wake.value.set(rim,13+(69+12*block4.value)*burn*(1+.2*expansion.value),burn)
   }
 }
