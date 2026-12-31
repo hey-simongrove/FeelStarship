@@ -133,6 +133,7 @@ ui.mode.onclick=toggleLook
 ui.lang.onclick=()=>{
   toggleLanguage()
   lightingLabel()
+  syncSound()
   refreshMode()
   updateHud()
   $('#toast').classList.remove('on')
@@ -388,8 +389,11 @@ function enterScene(event:Event){
 $('#enter').onclick=enterScene
 ui.welcome.oncancel=enterScene
 function syncSound(){
-  ui.audio.innerHTML=icon(sound.playing?'audio':'mute')
-  ui.audio.setAttribute('aria-pressed',String(sound.playing))
+  ui.audio.innerHTML=icon(sound.enabled?'audio':'mute')
+  ui.audio.setAttribute('aria-pressed',String(sound.enabled))
+  ui.audio.dataset.tip=sound.enabled&&!sound.playing
+    ?t('已开启，点击页面播放','Sound on · Click the page to play')
+    :t('切换声音 · M','Audio · M')
 }
 function toggleSound(){
   sound.toggle()

@@ -286,7 +286,9 @@ class Mixer {
 }
 
 export class Soundscape {
-  private enabled=true
+  // Only an explicit toggle changes the preference, even if autoplay is blocked.
+  private muted=false
+  get enabled(){return !this.muted}
   private context?:AudioContext
   private mixer?:Mixer
   private history=new PressureHistory()
@@ -303,7 +305,6 @@ export class Soundscape {
 
   constructor(private readonly onStateChange?:()=>void){}
 
-  // Autoplay may be blocked even when the user hasn't muted the scene.
   get playing(){return this.enabled&&this.mixer?.ctx.state==='running'}
 
   private syncContext(){
@@ -313,7 +314,7 @@ export class Soundscape {
     if(ctx?.state==='running'&&!this.mixer){
       try {
         this.mixer=new Mixer(ctx)
-        this.mixer.mute(!this.enabled)
+        this.mixer.mute(this.muted)
       } catch {return}
     }
     this.onStateChange?.()
@@ -329,10 +330,10 @@ export class Soundscape {
     if(this.context.state!=='running')void this.context.resume().catch(()=>{})
   }
   toggle(){
-    this.enabled=!this.playing
+    this.muted=!this.muted
     if(this.enabled)this.unlock()
     else this.mixer?.reset()
-    this.mixer?.mute(!this.enabled)
+    this.mixer?.mute(this.muted)
   }
   reset(){
     this.history.reset()

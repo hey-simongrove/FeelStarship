@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Soundscape } from '../src/audio'
 
-test('a blocked start can be resumed in one press and explicit mute survives subsequent gestures',t=>{
+test('sound defaults to on even when autoplay is blocked and only a toggle changes the preference',t=>{
   let attempts=0
   const param=()=>({value:0,setTargetAtTime(){},cancelScheduledValues(){}})
   const node=()=>({connect:(dest:unknown)=>dest,start(){},gain:param(),frequency:param(),playbackRate:param(),Q:param()})
@@ -30,16 +30,30 @@ test('a blocked start can be resumed in one press and explicit mute survives sub
   })
   const states:boolean[]=[]
   const sound=new Soundscape(()=>states.push(sound.playing))
+  assert.equal(sound.enabled,true)
   sound.unlock()
+  assert.equal(sound.enabled,true)
   assert.equal(sound.playing,false)
+  // Muting before the first successful resume must also silence a late start.
   sound.toggle()
+  assert.equal(sound.enabled,false)
+  sound.unlock()
+  assert.equal(attempts,1)
+  ctx.state='running'
+  ctx.onstatechange!()
+  assert.equal(sound.playing,false)
+  ctx.state='suspended'
+  ctx.onstatechange!()
+  sound.toggle()
+  assert.equal(sound.enabled,true)
   assert.equal(attempts,2)
   ctx.state='running'
   ctx.onstatechange!()
   assert.equal(sound.playing,true)
   ctx.state='suspended'
   ctx.onstatechange!()
-  assert.deepEqual(states,[true,false])
+  assert.equal(sound.enabled,true)
+  assert.deepEqual(states,[false,false,true,false])
   sound.unlock()
   assert.equal(attempts,3)
   ctx.state='running'
