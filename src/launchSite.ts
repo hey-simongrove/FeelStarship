@@ -36,7 +36,7 @@ export function launchSite(vehicle:Vehicle) {
 }
 export type LaunchSite=ReturnType<typeof launchSite>
 
-// Centre the pad and the tower in the usable area of the preview. The
+// Frame both pads within the usable area beside or above setup. The
 // in-game camera leaves extra space for the controls below the launch mount.
 export const overviewAngle=2.045
 export const overviewFov=38.3
@@ -56,8 +56,8 @@ export function launchOverview(vehicle:Vehicle,aspect:number,preview:boolean,foo
   const downRange=Math.atan2(padOffsetX,padOffsetZ)
   return {
     targetY:top*(preview?.5:.47)-height*extra*.5,radius,
-    angle:preview?overviewAngle:downRange-bearing+(vehicle.id==='V3'?Math.PI:0),
-    yaw:preview?0:halfFov*.26,
+    angle:downRange-bearing+(vehicle.id==='V3'?Math.PI:0),
+    yaw:halfFov*.26,
     tilt:(aspect<.85?.26:.2)-extra*.93,
   }
 }

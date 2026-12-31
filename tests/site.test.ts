@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, ShaderLib, Texture, Vector3, type WebGLRenderer } from 'three'
+import { InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, ShaderLib, Texture, Vector3, type WebGLRenderer } from 'three'
 import { launchOverview, overviewFov, padOffsetX, padOffsetZ, padSpacing, padBoundary } from '../src/launchSite'
 import { events } from '../src/missionTime'
 import { createRange, createSite } from '../src/site'
@@ -75,17 +75,14 @@ test('each launch site contains just its selected stack, held on the pad until l
   }
 })
 
-for(const first of [V3,V4])test(first.id+' preview becomes two complete, independently running pads',t=>{
+for(const first of [V3,V4])test(first.id+' preview starts with two complete, independently running pads',t=>{
   const {build}=setup(t)
   const scene=new Scene()
   const range=createRange(scene,build)
   const selected=range.select(first)
-  assert.equal(range.neighbor,undefined)
-  assert.deepEqual(scene.children,[selected.root])
   assert.equal(selected.root.position.length(),0)
-  range.enter()
   const second=first===V3?V4:V3
-  const other=range.neighbor!
+  const other=range.neighbor
   assert.equal(other.vehicle,second)
   assert.equal(scene.children.length,2)
   for(const site of [selected,other]){
@@ -122,26 +119,27 @@ for(const first of [V3,V4])test(first.id+' preview becomes two complete, indepen
   assert.equal(scene.children.length,2)
 })
 
-test('a setup flyover can show both pads and return to a single preview before entry',t=>{
-  const scene=new Scene(),range=createRange(scene,setup(t).build)
-  const old=range.select(V3)
-  range.enter()
-  const next=range.select(V4)
-  assert.equal(range.neighbor,old)
-  assert.ok(Math.abs(old.root.position.length()-padSpacing)<1e-6)
-  range.preview()
-  assert.equal(range.neighbor,undefined)
-  assert.deepEqual(scene.children,[next.root])
-  range.enter()
-  assert.equal(range.neighbor,old)
-  assert.ok(old.root.position.equals(new Vector3(-padOffsetX,0,-padOffsetZ)))
-  assert.equal(next.root.position.length(),0)
+test('both tower beams cover their bright cores when viewed through the wide end from the bunker',t=>{
+  const {build}=setup(t)
+  for(const vehicle of [V3,V4]){
+    const site=build(vehicle)
+    site.update(0,1)
+    const beams=site.root.getObjectByName('Pad floodlight beams') as InstancedMesh
+    const eye=site.bunker.spawn,pose=new Matrix4()
+    for(const i of [2,3]){
+      beams.getMatrixAt(i,pose)
+      // Look 85% down the axis. From this angle the ray enters through
+      // the end cap, so the front-facing wall alone would miss it.
+      const point=new Vector3(0,-.35,0).applyMatrix4(pose)
+      const ray=new Raycaster(eye,point.clone().sub(eye).normalize(),0,eye.distanceTo(point))
+      assert.ok(ray.intersectObject(beams).some(hit=>hit.instanceId===i),vehicle.id+' beam '+i)
+    }
+  }
 })
 
 test('walking between pads preserves position, direction and input in either direction',t=>{
   const range=createRange(new Scene(),setup(t).build)
-  range.enter()
-  const a=range.select(V3),b=range.neighbor!
+  const a=range.select(V3),b=range.neighbor
   a.player.feet.set(29,0,padBoundary+.5)
   a.player.view.y=2.1
   a.player.keys.add('KeyW')
@@ -160,7 +158,7 @@ test('walking between pads preserves position, direction and input in either dir
   assert.deepEqual(a.player.feet.toArray(),[29,0,padBoundary-.5])
 })
 
-test('preview frames one stack and the in-game overview separates both towers and rockets',()=>{
+test('preview and in-game overview separate both towers and rockets',()=>{
   for(const vehicle of [V3,V4])for(const [aspect,footer] of [[320/640,120/640],[390/844,120/844],[.74,.15],[1,.14],[16/9,.1],[844/390,108/390],[2.8,.11]]){
     for(const preview of [true,false]){
       const {angle,radius,targetY,tilt,yaw}=launchOverview(vehicle,aspect,preview,footer)
@@ -171,7 +169,7 @@ test('preview frames one stack and the in-game overview separates both towers an
         camera.lookAt(target)
         camera.rotateOnWorldAxis(camera.up,yaw)
         camera.updateMatrixWorld()
-        for(const spec of preview?[vehicle]:[V3,V4]){
+        for(const spec of [V3,V4]){
           const side=spec===vehicle?0:spec===V4?1:-1
           const project=(y:number,z=0)=>new Vector3(side*padOffsetX,y,z+side*padOffsetZ).project(camera)
           for(const p of [project(0),project(20+spec.boosterHeight+spec.shipHeight),project(spec===V4?190:146,-18.5)]){

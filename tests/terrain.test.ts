@@ -7,7 +7,7 @@ import { lightDirection } from '../src/earth'
 import { V3, V4 } from '../src/vehicle'
 import { Walker } from '../src/walker'
 
-test('the two terrain meshes meet along one shared row while previews retain the full ground', t=>{
+test('the two terrain meshes meet along one shared row while standalone sites retain the full ground', t=>{
   // The yard mask only writes to its canvas. Exercise actual geometry, draw
   // ranges and instance buffers without needing a WebGL context.
   const ctx=new Proxy({},{get:()=>()=>{}})

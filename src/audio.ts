@@ -286,7 +286,8 @@ class Mixer {
 }
 
 export class Soundscape {
-  enabled=true
+  private enabled=true
+  private context?:AudioContext
   private mixer?:Mixer
   private history=new PressureHistory()
   private lastTime=-Infinity
@@ -300,18 +301,35 @@ export class Soundscape {
   private heardBoom=false
   private heardCatch=false
 
-  unlock(){
-    if(!this.enabled || typeof AudioContext==='undefined')return
-    if(!this.mixer){
+  constructor(private readonly onStateChange?:()=>void){}
+
+  // Autoplay may be blocked even when the user hasn't muted the scene.
+  get playing(){return this.enabled&&this.mixer?.ctx.state==='running'}
+
+  private syncContext(){
+    const ctx=this.context
+    // Starting every loop on a suspended context queues inaudible sources
+    // and produces an autoplay warning per source in some browsers.
+    if(ctx?.state==='running'&&!this.mixer){
       try {
-        this.mixer=new Mixer(new AudioContext({latencyHint:'interactive'}))
-        this.mixer.mute(false)
+        this.mixer=new Mixer(ctx)
+        this.mixer.mute(!this.enabled)
       } catch {return}
     }
-    if(this.mixer.ctx.state!=='running')void this.mixer.ctx.resume().catch(()=>{})
+    this.onStateChange?.()
+  }
+  unlock(){
+    if(!this.enabled||typeof AudioContext==='undefined')return
+    if(!this.context){
+      try {this.context=new AudioContext({latencyHint:'interactive'})}
+      catch {return}
+      this.context.onstatechange=()=>this.syncContext()
+      if(this.context.state==='running')this.syncContext()
+    }
+    if(this.context.state!=='running')void this.context.resume().catch(()=>{})
   }
   toggle(){
-    this.enabled=!this.enabled
+    this.enabled=!this.playing
     if(this.enabled)this.unlock()
     else this.mixer?.reset()
     this.mixer?.mute(!this.enabled)

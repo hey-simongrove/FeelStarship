@@ -104,60 +104,35 @@ type Site=ReturnType<typeof createSite>
 // Keep the focused pad at the origin for close-up cameras, physics and the
 // reflection probes. Rebase both roots together without resetting either pad.
 export function createRange(scene:Scene,build:(vehicle:Vehicle)=>Site){
-  let current=build(V3),other:Site|undefined,paired=false
-  scene.add(current.root)
+  let current=build(V3),other=build(V4)
+  current.setPaired(true)
+  other.setPaired(true)
+  scene.add(current.root,other.root)
   function layout(){
     current.root.position.set(0,0,0)
-    if(other&&paired)other.root.position.set(padOffsetX,0,padOffsetZ).multiplyScalar(current.vehicle===V3?1:-1)
+    other.root.position.set(padOffsetX,0,padOffsetZ).multiplyScalar(current.vehicle===V3?1:-1)
   }
+  layout()
   function select(vehicle:Vehicle,onFoot=false){
     if(vehicle!==current.vehicle){
-      const previous=current
-      current=other??build(vehicle)
-      other=previous
-      if(onFoot)current.player.walkFrom(previous.player,current.root.position)
-      previous.player.clear()
-      if(!paired){
-        scene.remove(previous.root)
-        scene.add(current.root)
-      }
+      if(onFoot)other.player.walkFrom(current.player,other.root.position)
+      current.player.clear()
+      ;[current,other]=[other,current]
       layout()
     }
     return current
   }
-  function enter(){
-    if(paired)return
-    other??=build(current.vehicle===V3?V4:V3)
-    paired=true
-    current.setPaired(true)
-    other.setPaired(true)
-    scene.add(other.root)
-    layout()
-  }
-  // Both sites are visible during a setup flyover. Return to a single
-  // preview afterwards, keeping the built site for the next selection.
-  function preview(){
-    if(!paired||!other)return
-    paired=false
-    scene.remove(other.root)
-    other.root.position.set(0,0,0)
-    current.setPaired(false)
-    other.setPaired(false)
-  }
   function advance(dt:number){
-    if(paired&&other){
-      other.mission.update(dt)
-      other.player.mechanical(dt)
-    }
+    other.mission.update(dt)
+    other.player.mechanical(dt)
     current.mission.update(dt)
     return current.player.mechanical(dt)
   }
   function crossing(){
-    if(!paired||!other)return
     const z=current.player.feet.z
     if(current.vehicle===V3?z>padBoundary:z<padBoundary-padOffsetZ){
       return other.vehicle
     }
   }
-  return {select,enter,preview,advance,crossing,get neighbor(){return paired?other:undefined}}
+  return {select,advance,crossing,get neighbor(){return other}}
 }

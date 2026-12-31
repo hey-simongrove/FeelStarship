@@ -44,7 +44,7 @@ const inspectOffset=new Vector3()
 // Stay inside the sweep of the service hydraulics at the V4 frost line.
 const upperTankRig={eye:v(6.7,44.3,-5.25),at:v(3.48,44,-2.85),fov:59,limit:.49}
 let panY=0,rotate=0,pitch=0,optic=1
-const sound=new Soundscape()
+const sound=new Soundscape(syncSound)
 const scene=new Scene(),camera=new PerspectiveCamera(38,1,.045,8500)
 function createRenderer(){
   try{return new WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})}
@@ -176,7 +176,7 @@ function recoveryRadius(){
   return (mission.shipReturn?162:198)*(vehicle===V4?1.19:1)
 }
 function cameraPreset(name:string){
-  stopTransfer()
+  transfer=undefined
   if(mission.orbitalFlight&&mission.stageTime>20&&['raptor','grid','hotstage'].includes(name)){
     name='upperArray'
     notify(t('助推器已分离，切换至二级发动机','Booster separated. Showing ship engines.'))
@@ -283,10 +283,6 @@ const orbitPanel=$('#orbitHud')
 let panelBottom=0,flightInset=0,flightScale=1
 new ResizeObserver(()=>{panelBottom=orbitPanel.getBoundingClientRect().bottom}).observe(orbitPanel)
 let switchedPad=true
-function stopTransfer(){
-  if(transfer&&ui.welcome.open)range.preview()
-  transfer=undefined
-}
 // Interior cameras and orbital views do not share a safe 3D route. Render
 // one outgoing frame for a dissolve without retaining the WebGL back buffer.
 function dissolve(){
@@ -308,16 +304,13 @@ function switchPad(spec:Vehicle){
   if(spec===vehicle)return
   const previous=site,preview=ui.welcome.open
   const atPad=(m:typeof mission)=>m.mode==='idle'||m.mode==='count'
-  const fly=view==='overview'&&!reducedMotion.matches&&atPad(mission)&&
-    (preview||range.neighbor&&atPad(range.neighbor.mission))
+  const fly=view==='overview'&&!reducedMotion.matches&&atPad(mission)&&atPad(range.neighbor.mission)
   if(!fly){
     dissolve()
     selectVehicle(spec)
     return
   }
   const distance=transfer?.distance??radius
-  transfer=undefined
-  if(preview)range.enter()
   selectVehicle(spec)
   transfer=padTransfer(camera,previous.root.position,distance,preview)
 }
@@ -380,11 +373,10 @@ ui.setup.onchange=e=>{
 }
 function enterScene(event:Event){
   event.preventDefault()
-  stopTransfer()
+  transfer=undefined
   setupObserver.disconnect()
   ui.welcome.close()
   ui.hud.prepend($('header'))
-  range.enter()
   renderer.shadowMap.needsUpdate=switchedPad=true
   reflection.invalidate()
   ui.hud.hidden=false
@@ -395,11 +387,16 @@ function enterScene(event:Event){
 // Production CSP blocks form submission, including the submit event.
 $('#enter').onclick=enterScene
 ui.welcome.oncancel=enterScene
+function syncSound(){
+  ui.audio.innerHTML=icon(sound.playing?'audio':'mute')
+  ui.audio.setAttribute('aria-pressed',String(sound.playing))
+}
 function toggleSound(){
   sound.toggle()
-  ui.audio.innerHTML=icon(sound.enabled?'audio':'mute')
-  ui.audio.setAttribute('aria-pressed',String(sound.enabled))
+  syncSound()
 }
+syncSound()
+sound.unlock()
 function reset(){
   const abort=mission.mode==='count'
   mission.reset();sound.reset();site.resetFeeds();feedFrame=0
@@ -542,6 +539,12 @@ function interact(id=selectedButton()){
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return
   if(e.target instanceof HTMLSelectElement||e.target instanceof HTMLInputElement&&e.target.type==='range'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.code))return
+  if(e.code==='KeyM'&&(ui.welcome.open||!modal())){
+    if(!e.repeat)toggleSound()
+    return
+  }
+  if(e.target===ui.audio&&(e.key==='Enter'||e.code==='Space'))return
+  if(!e.repeat)sound.unlock()
   if(ui.welcome.open){
     if(e.key==='Enter'&&e.target===$('#welcome-title'))$('#enter').click()
     return
@@ -551,12 +554,10 @@ addEventListener('keydown',e=>{
   if(e.code==='Space')e.preventDefault()
   player.keys.add(e.code)
   if(e.repeat)return
-  sound.unlock()
   switch(e.code){
     case 'KeyV':toggleLook();break
     case 'KeyC':clean=!clean;ui.hud.classList.toggle('clean',clean);break
     case 'KeyF':lamp.intensity=lamp.intensity?0:47;notify(lamp.intensity?t('头灯已开启','Headlamp on'):t('头灯已关闭','Headlamp off'));break
-    case 'KeyM':toggleSound();break
     case 'KeyH':guide();break
     case 'KeyN':toggleNight();break
     case 'KeyE':interact();break
@@ -569,9 +570,13 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>player.keys.delete(e.code))
 addEventListener('blur',release)
 addEventListener('pointerdown',e=>{
-  if(ui.welcome.open)return
-  sound.unlock()
-  if(!(e.target as Element).closest('nav'))angles(false)
+  if(e.pointerType==='mouse'&&!e.composedPath().includes(ui.audio))sound.unlock()
+  if(!ui.welcome.open&&!(e.target as Element).closest('nav'))angles(false)
+})
+// Touch and pen activation occurs on release. Let the audio button handle
+// its own gesture so a single tap cannot resume and immediately mute again.
+addEventListener('pointerup',e=>{
+  if(e.pointerType!=='mouse'&&!e.composedPath().includes(ui.audio))sound.unlock()
 })
 let startX=0,startY=0,pinch=0
 function pinchLength(){const [a,b]=[...points.values()];return a.distanceTo(b)}
@@ -932,11 +937,11 @@ function displayFeeds(still:boolean){
     const neighbor=range.neighbor
     if(high){
       sky.update(monitor.position,night,true,mission)
-      if(neighbor)neighbor.root.visible=false
+      neighbor.root.visible=false
     }
     renderer.setRenderTarget(feeds[index]);renderer.render(scene,monitor)
     if(high){
-      if(neighbor)neighbor.root.visible=true
+      neighbor.root.visible=true
       sky.update(camera.position,night,false,mission)
       shadow=true
     }
@@ -981,7 +986,7 @@ function frame(dt:number){
     if(crossing)selectVehicle(crossing,true)
   }
   cameraPose(dt)
-  if(transfer&&!transfer.update(dt,radius))stopTransfer()
+  if(transfer&&!transfer.update(dt,radius))transfer=undefined
   const inBunker=walking&&player.inBunker
   const inside=walking&&player.inside
   const shake=sound.update(dt,time,globeEye?dial.set(0,100000,0):camera.position,mission,inBunker,inside,player.liftSpeed!==0)
@@ -997,14 +1002,12 @@ function frame(dt:number){
   if(inBunker&&(mouse.active||mobile))hover=selectedButton()
   sky.update(camera.position,night,!walking&&!details[view]&&view!=='engines',mission,globeEye)
   const {moved,padChanged,steam,still}=site.update(time,night,walking,local,hover,pressed)
-  const distant=range.neighbor?.update(time,night)
+  const remote=range.neighbor
+  const distant=remote.update(time,night)
   // At orbital heights each simulation has its own moving origin. The other
   // flight cannot be rendered as a second ship flying a few hundred metres away.
-  if(range.neighbor){
-    const remote=range.neighbor
-    remote.root.visible=!globeEye&&!(mission.orbitalFlight&&camera.position.y>8500)
-    remote.ship.ship.visible=!remote.mission.orbitalFlight||remote.mission.track.alt<8500
-  }
+  remote.root.visible=!globeEye&&!(mission.orbitalFlight&&camera.position.y>8500)
+  remote.ship.ship.visible=!remote.mission.orbitalFlight||remote.mission.track.alt<8500
   site.root.visible=!globeEye
   site.ship.ship.visible=true
   reach=Math.max(0,reach-dt*2.6)
@@ -1023,7 +1026,7 @@ function frame(dt:number){
   }
   // The main volume pass is pad-local. The other pad retains its billboard
   // steam, as do the control-room cameras and the non-HDR renderer.
-  finish.render(sky.renderNight(),shake,!transfer&&!switchedPad&&!walking&&still&&(!distant||distant.still)&&night===nightTarget,globeEye?undefined:steam)
+  finish.render(sky.renderNight(),shake,!transfer&&!switchedPad&&!walking&&still&&distant.still&&night===nightTarget,globeEye?undefined:steam)
   switchedPad=false
   if(!clean&&time>=uiTime){
     updateHud()

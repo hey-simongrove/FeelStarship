@@ -302,9 +302,10 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
   halos.renderOrder=8
   scene.add(halos)
   // Evaluate distance from each view ray to the axis of the light cone.
-  // Only its envelope is tessellated. Falloff is continuous at close range.
+  // Keep the caps: viewed from the bunker, rays enter through the wide
+  // end before reaching the bright core. An open cone cuts a hole there.
   const beamData='varying vec3 rayPoint,source,axis; varying float extent;'
-  const beams=new InstancedMesh(new CylinderGeometry(.4,14,1,24,1,true),new ShaderMaterial({
+  const beams=new InstancedMesh(new CylinderGeometry(.4,14,1,24),new ShaderMaterial({
     blending:AdditiveBlending,transparent:true,depthWrite:false,uniforms:{night},
     vertexShader:beamData+`
     void main(){
@@ -330,6 +331,7 @@ export function launchEffects(scene: Scene, tex:Record<string,Texture>,towerLamp
       gl_FragColor=vec4(.69,.845,1.,night*scatter);
     }`
   }),4)
+  beams.name='Pad floodlight beams'
   beams.frustumCulled=false
   const origin=new Vector3(),end=new Vector3()
   const orient=new Matrix4().makeRotationX(Math.PI/2),scale=new Vector3()

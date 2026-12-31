@@ -82,7 +82,7 @@ Todo lo que ves en estas imágenes — el colosal Starship V3 de acero inoxidabl
 | **Starship V4** | Beta | 150 m de altura (propulsor de 80 m y nave de 70 m), 42 motores Raptor 4 (33 + 9), empuje máximo de 99 MN en la primera etapa, torre de 190 m, captura y reensamblaje de ambas etapas |
 
 > [!TIP]
-> La pantalla de inicio muestra solo el vehículo seleccionado, **V3** por defecto. En el juego, **V3** y **V4 Beta** cuentan con sus propias instalaciones de lanzamiento. Selecciona **V3** o **V4** en la barra inferior para cambiar de plataforma. La cuenta atrás, el vuelo y la recuperación de cada misión avanzan de forma independiente. El reinicio solo afecta a la plataforma seleccionada.
+> La vista panorámica inicial muestra ambos cohetes, con el **V3** seleccionado por defecto. En el juego, **V3** y **V4 Beta** cuentan con sus propias instalaciones de lanzamiento. Selecciona **V3** o **V4** en la barra inferior para cambiar de plataforma. La cuenta atrás, el vuelo y la recuperación de cada misión avanzan de forma independiente. El reinicio solo afecta a la plataforma seleccionada.
 
 El modo **Orbit** reproduce la [trayectoria pública del vuelo 15](https://stardash.live/archive). Elige **View orbit**, después **Earth view** y **View orbital plane**. Tras una vuelta (unos 18 segundos a 300×), la reproducción pasa al regreso. El botón izquierdo avanza a la fase indicada. Elige cualquier fase en **All phases** a la derecha. V4 usa la trayectoria de V3 como simulación. Elige **Quick catch** para la recuperación manual.
 
